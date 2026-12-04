@@ -348,3 +348,15 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: 0.01em
 .map-legend .sw { display: inline-block; width: 14px; height: 10px; border: 1.5px solid #2a221a; margin-right: 5px; vertical-align: -1px; }
 .room-sw { background: #f5efe0; } .open-sw { background: #d9b36e; } .empty-sw { background: #9d9282; }
 @media (max-width: 700px) { .maps { grid-template-columns: 1fr; } }
+
+/* khung chữ lời dẫn chuyện */
+.narr { margin: 0 0 14px; border: 1px solid rgba(201,164,92,0.3); border-radius: 10px; background: rgba(0,0,0,0.28); }
+.narr summary { cursor: pointer; padding: 10px 14px; font-weight: 600; color: var(--gold, #c9a45c); list-style: none; }
+.narr summary::-webkit-details-marker { display: none; }
+.narr summary::after { content: "▾"; float: right; transition: transform .2s; }
+.narr:not([open]) summary::after { transform: rotate(-90deg); }
+.narr-body { padding: 2px 16px 12px; max-height: 340px; overflow-y: auto; }
+.narr-line { margin: 0 0 8px; font-family: var(--serif); font-size: 16.5px; line-height: 1.6; opacity: .82; transition: opacity .3s, color .3s; border-left: 2px solid transparent; padding-left: 10px; }
+.narr-line.old { font-style: italic; color: #e8b0a0; }
+.narr-line.speaking { opacity: 1; border-left-color: var(--gold, #c9a45c); }
+@media (max-width: 640px) { .narr-line { font-size: 15px; } }

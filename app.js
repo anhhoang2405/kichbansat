@@ -32,6 +32,7 @@
   if (!PID) { PID = "p" + Math.random().toString(36).slice(2, 10); store.sset("kbs-pid", PID); }
 
   const ui = {
+    narrOpen: {}, narrSay: null,
     view: null, receivedAt: 0, tab: null, lastPhase: null, seenCards: new Set(), newCards: new Set(),
     status: "", ballot: {}, lastNarrKey: null, chatSeen: 0, epilogueIdx: -1,
   };
@@ -209,9 +210,23 @@
     const after = key === "reveal" ? () => playEpilogue() : null;
     KbsAudio.narrate(lines, (line) => {
       if (!line) { subtitle(null); document.body.classList.remove("candle"); if (after) after(); return; }
-      if (line.say) subtitle(line.say, line.voice === "old");
+      if (line.say) { subtitle(line.say, line.voice === "old"); markNarr(key, line.say); }
     });
   }
+  // Khung chữ lời dẫn chuyện của vòng hiện tại: ai không có tai nghe vẫn tự đọc được
+  function narrBox(ph) {
+    if (!ph || !ph.narrate) return "";
+    const lines = (CASE.narration[ph.narrate] || []).filter((l) => l.say);
+    if (!lines.length) return "";
+    const open = ui.narrOpen[ph.key] !== false;
+    return '<details class="narr" data-narr="' + esc(ph.key) + '"' + (open ? " open" : "") + '><summary>📜 Lời dẫn chuyện <span class="dim">(' + esc(ph.name) + ')</span></summary><div class="narr-body">' +
+      lines.map((l) => '<p class="narr-line' + (l.voice === "old" ? " old" : "") + (ui.narrSay === l.say ? " speaking" : "") + '">' + esc(l.say) + "</p>").join("") + "</div></details>";
+  }
+  function markNarr(key, say) {
+    ui.narrSay = say;
+    document.querySelectorAll(".narr-line").forEach((el) => el.classList.toggle("speaking", el.textContent === say));
+  }
+  $("#content").addEventListener("toggle", (e) => { const d = e.target; if (d.dataset && d.dataset.narr) ui.narrOpen[d.dataset.narr] = d.open; }, true);
   function playEpilogue() {
     const lines = CASE.solution.epilogue.map((e, i) => ({ say: e.say, idx: i, audio: e.audio, mood: e.mood }));
     KbsAudio.narrate(lines, (line) => {
@@ -309,22 +324,22 @@
       const key = "board:" + boardSig(v) + (ph ? ph.key : "");
       if (lastContentKey !== key) {
         lastContentKey = key;
-        el.innerHTML = (ph ? '<div class="help">' + esc(ph.help) + "</div>" : "") + boardHtml(v) + '<div id="boardReady"></div>';
+        el.innerHTML = narrBox(ph) + (ph ? '<div class="help">' + esc(ph.help) + "</div>" : "") + boardHtml(v) + '<div id="boardReady"></div>';
         mountBoard(v);
       }
       const r = $("#boardReady"), rh = readyHtml(v, ph); if (r && r.dataset.sig !== rh) { r.innerHTML = rh; r.dataset.sig = rh; }
       return;
     }
     lastContentKey = ui.tab;
-    const help = ph ? '<div class="help">' + esc(ph.help) + "</div>" : "";
+    const help = narrBox(ph) + (ph ? '<div class="help">' + esc(ph.help) + "</div>" : "");
     let html = "";
     if (ui.tab === "lobby") html = lobbyHtml(v);
     else if (ui.tab === "script") html = help + scriptHtml(v, ph);
     else if (ui.tab === "clues") html = help + '<div class="board-tools"><button class="btn small" data-act="boardView">📌 Xem dạng bảng ghim</button></div>' + cluesHtml(v);
     else if (ui.tab === "search") html = help + searchHtml(v);
     else if (ui.tab === "vote") html = help + voteHtml(v);
-    else if (ui.tab === "result") html = resultHtml(v);
-    else if (ui.tab === "story") html = (ph && ph.key === "intro" ? help : "") + storyHtml(v, ph);
+    else if (ui.tab === "result") html = narrBox(ph) + resultHtml(v);
+    else if (ui.tab === "story") html = (ph && ph.key === "intro" ? help : narrBox(ph)) + storyHtml(v, ph);
     el.innerHTML = html + readyHtml(v, ph);
   }
 
