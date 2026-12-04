@@ -148,7 +148,7 @@
 
   function hostAction(pid, msg) {
     const isHost = pid === engine.s.hostPid;
-    if (engine.isWatcher(pid) && !(isHost && ["start", "allowMissing", "lock", "shuffle", "pause", "add", "next", "kick", "toWatch", "toPlay", "done"].includes(msg.t))) return; // người xem chỉ xem; riêng chủ phòng vẫn điều khiển ván
+    if (engine.isWatcher(pid) && !(isHost && ["start", "allowMissing", "lock", "shuffle", "pause", "add", "next", "kick", "toWatch", "toPlay", "done", "chat", "voice"].includes(msg.t))) return; // người xem chỉ xem; riêng chủ phòng vẫn điều khiển ván
     switch (msg.t) {
       case "toWatch": if (isHost) engine.makeWatcher(msg.pid); break;
       case "toPlay": if (isHost) { const r = engine.makePlayer(msg.pid); if (r.err) engine.emit({ to: pid, kind: "toast", text: r.err }); } break;
@@ -290,11 +290,12 @@
   const me = () => (ui.view && ui.view.me) || {};
   const playerByPid = (pid) => ui.view.players.find((p) => p.pid === pid);
   const watching = () => !!(ui.view && ui.view.watch);
-  const labelPid = (pid) => { const p = playerByPid(pid); if (!p) return "?"; const c = charOf(p.charId); return c ? c.short : p.name; };
+  const hostWatcher = (pid) => ((ui.view && ui.view.watchers) || []).find((w) => w.pid === pid && w.host);
+  const labelPid = (pid) => { const p = playerByPid(pid); if (!p) { const w = hostWatcher(pid); return w ? w.name + " (chủ phòng)" : "?"; } const c = charOf(p.charId); return c ? c.short : p.name; };
 
   function render() {
     const v = ui.view; if (!v) return;
-    document.body.classList.toggle("watching", !!v.watch);
+    document.body.classList.toggle("watching", !!v.watch && !isHostMe()); // chủ phòng đang xem vẫn chat, nói, nghe được
     const ph = v.phase >= 0 ? CASE.phases[v.phase] : null;
     if (v.code && $("#codePill").textContent !== v.code) $("#codePill").textContent = v.code;
     // tiêu đề vòng
@@ -398,7 +399,7 @@
     }
     const mine = me().charId;
     const chk = v.canStart || { ok: false };
-    let s = "<h2>Chọn nhân vật</h2><p class='muted'>Vụ án cần " + CASE.players + " người, phòng chứa tối đa " + (CASE.roomMax || 6) + " người (tính cả người xem). Gửi mã <b style='color:var(--gold);letter-spacing:.15em'>" + esc(v.code) + "</b> hoặc bấm vào mã phòng phía trên để chép đường link mời.</p>";
+    let s = "<h2>Chọn nhân vật</h2><p class='muted'>Vụ án cần " + CASE.players + " người, phòng chứa tối đa " + (CASE.roomMax || 10) + " người (tính cả người xem). Gửi mã <b style='color:var(--gold);letter-spacing:.15em'>" + esc(v.code) + "</b> hoặc bấm vào mã phòng phía trên để chép đường link mời.</p>";
     s += '<div class="char-grid">' + CASE.characters.map((c) => {
       const holder = v.players.find((p) => p.charId === c.id);
       const isMine = mine === c.id;
@@ -570,12 +571,13 @@
           '<div class="nm">' + (c ? esc(c.name) : "<i class=dim>chưa chọn vai</i>") + "<small>" + esc(p.name) + (p.pid === PID ? " (bạn)" : "") + "</small></div><div class='st'>" + st.join(" ") +
           (isHostMe() && v.phase < 0 && p.pid !== PID ? ' <button class="btn small ghost" data-act="toWatch" data-pid="' + p.pid + '" title="Chuyển thành người xem">👁</button><button class="btn small ghost" data-act="kick" data-pid="' + p.pid + '" title="Mời ra">✕</button>' : "") + "</div></div>";
       }).join("") +
-      ((v.watchers || []).length ? '<div class="row" style="margin:10px 0 4px"><b>Người xem</b></div>' + v.watchers.map((w) => '<div class="pl ' + (w.online ? "" : "off") + '"><span class="avatar" style="background:#333">👁</span><div class="nm">' + esc(w.name) + (w.pid === PID ? " (bạn)" : "") + "<small>" + (w.online ? "đang xem" : "mất kết nối") + "</small></div><div class='st'>" +
+      ((v.watchers || []).length ? '<div class="row" style="margin:10px 0 4px"><b>Người xem</b></div>' + v.watchers.map((w) => '<div class="pl ' + (w.online ? "" : "off") + '" data-pid="' + esc(w.pid) + '"><span class="avatar" style="background:#333">👁</span><div class="nm">' + esc(w.name) + (w.pid === PID ? " (bạn)" : "") + "<small>" + (w.host ? "chủ phòng · " : "") + (w.online ? "đang xem" : "mất kết nối") + "</small></div><div class='st'>" + (w.host ? "👑 " : "") + (w.voice && w.online && !w.muted ? '<span class="vic" title="Đang bật mic">🎙</span> ' : "") +
         (isHostMe() && v.phase < 0 ? '<button class="btn small ghost" data-act="toPlay" data-pid="' + w.pid + '" title="Cho vào chơi">↩ Cho chơi</button>' : "") + "</div></div>").join("") : "");
     if (plEl._html !== plHtml) { plEl._html = plHtml; plEl.innerHTML = plHtml; }
     // danh sách người nhận tin nhắn riêng
     const sel = $("#chatTo"), cur = sel.value;
-    const opts = '<option value="">Cả bàn</option>' + v.players.filter((p) => p.pid !== PID).map((p) => '<option value="' + p.pid + '">Riêng: ' + esc(p.charId ? charOf(p.charId).short : p.name) + "</option>").join("");
+    const opts = '<option value="">Cả bàn</option>' + v.players.filter((p) => p.pid !== PID).map((p) => '<option value="' + p.pid + '">Riêng: ' + esc(p.charId ? charOf(p.charId).short : p.name) + "</option>").join("") +
+      (v.watchers || []).filter((w) => w.host && w.pid !== PID).map((w) => '<option value="' + w.pid + '">Riêng: chủ phòng</option>').join("");
     if (sel.dataset.sig !== opts) { sel.innerHTML = opts; sel.dataset.sig = opts; sel.value = cur; }
   }
 
@@ -585,7 +587,7 @@
     const chatHtml = v.chat.map((m) => {
       if (m.from === "gm") return '<div class="msg ' + (m.kind || "gm") + '">' + esc(m.text) + "</div>";
       const p = playerByPid(m.from), c = p && charOf(p.charId);
-      const who = (c ? c.short : p ? p.name : "?") + (m.to ? " → " + labelPid(m.to) : "");
+      const who = (c ? c.short : p ? p.name : labelPid(m.from)) + (m.to ? " → " + labelPid(m.to) : "");
       return '<div class="msg ' + (m.to ? "dm" : "") + '"><div class="who" style="color:' + (c ? c.color : "#aaa") + '">' + esc(who) + (m.to ? " (riêng)" : "") + '</div><div class="txt">' + esc(m.text) + "</div></div>";
     }).join("");
     if (log._html === chatHtml) return;
@@ -792,11 +794,11 @@
   let voiceSentAt = 0;
   function renderVoice(v) {
     const box = $("#voicebar"), top = $("#micBtn");
-    if (!KbsVoice.supported() || v.watch) { if (box) box.hidden = true; if (top) top.hidden = true; return; }
+    if (!KbsVoice.supported() || (v.watch && !isHostMe())) { if (box) box.hidden = true; if (top) top.hidden = true; return; }
     if (!KbsVoice.on) KbsVoice.join(v.code, PID);
-    const inVoice = v.players.filter((p) => p.voice && p.online);
+    const inVoice = v.players.filter((p) => p.voice && p.online).concat((v.watchers || []).filter((w) => w.host && w.voice && w.online));
     KbsVoice.setPeers(inVoice.map((p) => p.pid));
-    const mine = playerByPid(PID);
+    const mine = playerByPid(PID) || hostWatcher(PID);
     if (mine && (!mine.voice || !!mine.muted !== KbsVoice.muted) && Date.now() - voiceSentAt > 2000) voiceReport();
     const others = inVoice.filter((p) => p.pid !== PID).length, n = KbsVoice.connectedCount();
     const talking = inVoice.filter((p) => !p.muted && p.pid !== PID).length;

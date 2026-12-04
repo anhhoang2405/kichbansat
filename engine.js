@@ -85,11 +85,11 @@
   };
   E.watcherIds = function () { return Object.keys(this.s.watchers || {}); };
   // sức chứa phòng: người chơi + người xem do chủ phòng chọn (link xem riêng không tính)
-  E.roomMax = function () { return this.c.roomMax || 6; };
+  E.roomMax = function () { return this.c.roomMax || 10; };
   E.roomCount = function () { return this.s.order.length + Object.values(this.s.watchers || {}).filter((w) => !w.secret).length; };
   E.setOnline = function (pid, on) { if (this.isWatcher(pid)) { this.s.watchers[pid].online = on; return; } const p = this.s.players[pid]; if (p) { p.online = on; if (!on) p.voice = false; } };
   // gọi thoại: chỉ ghi ai đang ở trong kênh thoại, âm thanh đi thẳng giữa các máy
-  E.setVoice = function (pid, on, muted) { const p = this.s.players[pid]; if (p) { p.voice = !!on; p.muted = !!muted; } };
+  E.setVoice = function (pid, on, muted) { const p = this.s.players[pid] || (this.isWatcher(pid) && pid === this.s.hostPid ? this.s.watchers[pid] : null); if (p) { p.voice = !!on; p.muted = !!muted; } };
 
   E.pick = function (pid, charId) {
     const s = this.s; if (s.phase >= 0) return;
@@ -276,8 +276,8 @@
 
   // ---------- Trò chuyện ----------
   E.chat = function (pid, text, to) {
-    const s = this.s; text = String(text || "").slice(0, 600).trim(); if (!text || !s.players[pid]) return;
-    if (to && !s.players[to]) to = null;
+    const s = this.s; text = String(text || "").slice(0, 600).trim(); if (!text || !(s.players[pid] || (pid === s.hostPid && this.isWatcher(pid)))) return;
+    if (to && !s.players[to] && !(to === s.hostPid && this.isWatcher(to))) to = null;
     this.log(text, { from: pid, to: to || null, kind: to ? "dm" : "chat" });
     this.emit({ to: to || null, kind: "sfx", name: "message", except: pid });
   };
@@ -370,7 +370,7 @@
       results: final ? s.results : null,
       canStart: s.phase < 0 ? this.canStart() : null,
       allowMissing: s.allowMissing, locked: !!s.locked,
-      watchers: Object.values(s.watchers || {}).filter((w) => !w.secret).map((w) => ({ pid: w.pid, name: w.name, online: w.online })),
+      watchers: Object.values(s.watchers || {}).filter((w) => !w.secret).map((w) => ({ pid: w.pid, name: w.name, online: w.online, host: w.pid === s.hostPid, voice: !!w.voice && w.pid === s.hostPid, muted: !!w.muted })),
     };
   };
 
