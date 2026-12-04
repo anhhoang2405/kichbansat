@@ -50,6 +50,7 @@
   // ---------- Sảnh chờ ----------
   E.join = function (pid, name) {
     const s = this.s; name = String(name || "Khách").slice(0, 24).trim() || "Khách";
+    if (this.isWatcher(pid)) { s.watchers[pid].online = true; s.watchers[pid].name = name; return { ok: true }; }
     if (s.players[pid]) { s.players[pid].online = true; s.players[pid].voice = false; s.players[pid].name = name; return { ok: true }; }
     if (s.banned && s.banned[pid]) return { ok: false, err: "Chủ phòng đã mời bạn ra khỏi phòng này." };
     if (s.phase >= 0) return { ok: false, err: "Ván đã bắt đầu, không thể vào thêm người mới." };
@@ -65,7 +66,22 @@
   E.watchJoin = function (pid, name) {
     const s = this.s; s.watchers = s.watchers || {};
     if (s.players[pid]) return { ok: false, err: "Máy này đang là người chơi trong phòng." };
-    s.watchers[pid] = { pid, name: String(name || "Người xem").slice(0, 24), online: true };
+    s.watchers[pid] = { pid, name: String(name || "Người xem").slice(0, 24), online: true, secret: true };
+    return { ok: true };
+  };
+  // chủ phòng chuyển người chơi thành người xem (và ngược lại), chỉ ở phòng chờ
+  E.makeWatcher = function (pid) {
+    const s = this.s, p = s.players[pid]; if (s.phase >= 0 || !p || pid === s.hostPid) return;
+    delete s.players[pid]; s.order = s.order.filter((x) => x !== pid);
+    (s.watchers = s.watchers || {})[pid] = { pid, name: p.name, online: p.online, secret: false };
+    this.log(p.name + " được chủ phòng chuyển sang làm người xem.");
+  };
+  E.makePlayer = function (pid) {
+    const s = this.s, w = s.watchers && s.watchers[pid]; if (s.phase >= 0 || !w || w.secret) return { ok: false };
+    if (s.order.length >= this.c.players + 3) return { ok: false, err: "Phòng đã đầy." };
+    delete s.watchers[pid];
+    s.players[pid] = { pid, name: w.name, charId: null, online: w.online, ready: false }; s.order.push(pid);
+    this.log(w.name + " được chủ phòng cho vào chơi.");
     return { ok: true };
   };
   E.watcherIds = function () { return Object.keys(this.s.watchers || {}); };
@@ -352,12 +368,13 @@
       results: final ? s.results : null,
       canStart: s.phase < 0 ? this.canStart() : null,
       allowMissing: s.allowMissing, locked: !!s.locked,
+      watchers: Object.values(s.watchers || {}).filter((w) => !w.secret).map((w) => ({ pid: w.pid, name: w.name, online: w.online })),
     };
   };
 
   E.watchView = function (pid) {
     const s = this.s, v = this.viewFor(null), w = s.watchers[pid];
-    v.me = { pid, name: w.name, charId: null, watch: true };
+    v.me = { pid, name: w.name, charId: null, watch: true, secret: !!w.secret };
     v.watch = true;
     v.myCards = Object.keys(s.holders);
     v.holders = Object.assign({}, s.holders);
