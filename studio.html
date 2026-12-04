@@ -12,6 +12,8 @@
   .muted { color: #a89d8e; }
   .box { background: #18151a; border: 1px solid rgba(220,200,170,.15); border-radius: 10px; padding: 18px; margin: 16px 0; }
   label { display: block; font-size: 13px; color: #a89d8e; margin: 10px 0 4px; }
+  select { width: 100%; box-sizing: border-box; background: #0005; border: 1px solid rgba(220,200,170,.2); color: inherit; border-radius: 8px; padding: 8px; font: inherit; }
+  select option { background: #18151a; }
   input[type=password], input[type=text] { width: 100%; box-sizing: border-box; background: #0005; border: 1px solid rgba(220,200,170,.2); color: inherit; border-radius: 8px; padding: 9px 12px; font: inherit; }
   button { background: #2a2530; color: inherit; border: 1px solid rgba(220,200,170,.25); border-radius: 8px; padding: 9px 16px; font: inherit; cursor: pointer; }
   button.primary { background: #8d1d27; border-color: #c23a44; font-weight: 600; }
@@ -32,12 +34,26 @@
 <body>
 <main>
   <h1>Phòng thu giọng đọc</h1>
-  <p class="muted">Tạo sẵn lời dẫn của quản trò bằng giọng thần kinh tiếng Việt (Microsoft Azure). Mã Azure chỉ dùng trong trình duyệt này, không lưu lên web.</p>
+  <p class="muted">Tạo sẵn lời dẫn của quản trò bằng giọng AI. Mã API chỉ dùng trong trình duyệt này, không lưu lên web.</p>
   <div class="box">
+    <label for="prov">Dịch vụ giọng đọc</label>
+    <select id="prov"><option value="el">ElevenLabs (có cảm xúc, thì thầm, hốt hoảng)</option><option value="azure">Microsoft Azure</option></select>
+    <div id="elBox">
+      <label for="elkey">ElevenLabs API key</label>
+      <div class="actions" style="margin-top:0"><input id="elkey" type="password" autocomplete="off" placeholder="sk_..." style="flex:1"><button id="loadVoices">Tải danh sách giọng</button></div>
+      <div id="voicesBox" hidden>
+        <label for="vMale">Giọng quản trò (nam, trầm)</label><select id="vMale"></select>
+        <label for="vOld">Giọng ông Thịnh (già)</label><select id="vOld"></select>
+        <label for="vFemale">Giọng nữ (kịch bản bà Lan, cô Diệp)</label><select id="vFemale"></select>
+        <label for="model">Mô hình</label><select id="model"><option value="eleven_v3">Eleven v3 (biểu cảm nhất)</option><option value="eleven_multilingual_v2">Multilingual v2 (ổn định hơn)</option></select>
+      </div>
+    </div>
+    <div id="azBox" hidden>
     <label for="key">Azure Speech KEY 1</label>
     <input id="key" type="password" autocomplete="off" placeholder="Dán KEY 1 vào đây">
     <label for="region">Vùng (Location/Region)</label>
     <input id="region" type="text" placeholder="southeastasia">
+    </div>
     <label style="display:flex;gap:8px;align-items:center;color:inherit"><input type="checkbox" id="incStory" checked> Thu cả kịch bản riêng của 5 nhân vật (nút "Đọc to kịch bản")</label>
     <div class="actions">
       <button class="primary" id="go">Thu giọng</button>

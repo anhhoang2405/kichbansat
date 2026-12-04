@@ -47,6 +47,42 @@
     const h = await crypto.subtle.digest("SHA-1", new TextEncoder().encode(ssml(j)));
     return [...new Uint8Array(h)].slice(0, 6).map((b) => b.toString(16).padStart(2, "0")).join("");
   }
+  // ---------- ElevenLabs ----------
+  const TAG = { whisper: "[whispers] ", shock: "[shocked] ", tense: "[tense] ", slow: "[slowly] ", old: "[weary, old voice] ", calm: "" };
+  function elText(j, model) { return (model === "eleven_v3" ? (TAG[j.mood] || "") : "") + j.text; }
+  async function synthEL(j, key, cfg) {
+    const voice = j.voice === FEMALE ? cfg.female : j.mood === "old" ? cfg.old : cfg.male;
+    const r = await fetch("https://api.elevenlabs.io/v1/text-to-speech/" + encodeURIComponent(voice) + "?output_format=mp3_44100_128", {
+      method: "POST",
+      headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+      body: JSON.stringify({ text: elText(j, cfg.model), model_id: cfg.model, language_code: "vi",
+        voice_settings: cfg.model === "eleven_v3" ? { stability: 0.5 } : { stability: j.mood === "shock" ? 0.3 : 0.45, similarity_boost: 0.8, style: 0.35 } }),
+    });
+    if (r.status === 401) throw new Error("Mã ElevenLabs không đúng.");
+    if (r.status === 429) { await new Promise((ok) => setTimeout(ok, 4000)); return synthEL(j, key, cfg); }
+    if (!r.ok) { let t = ""; try { t = (await r.json()).detail; t = t && (t.message || t.status || JSON.stringify(t)); } catch (e) {} throw new Error("ElevenLabs báo lỗi " + r.status + (t ? ": " + t : "")); }
+    return r.blob();
+  }
+  async function loadVoices() {
+    const key = $("#elkey").value.trim(); if (!key) { $("#msg").textContent = "Dán API key ElevenLabs trước."; return; }
+    try {
+      const r = await fetch("https://api.elevenlabs.io/v2/voices?page_size=100", { headers: { "xi-api-key": key } });
+      if (!r.ok) throw new Error("Không đọc được danh sách giọng (" + r.status + ").");
+      const vs = (await r.json()).voices || [];
+      const opts = vs.map((v) => '<option value="' + v.voice_id + '">' + v.name.replace(/[<&]/g, "") + (v.labels && v.labels.gender ? " · " + v.labels.gender : "") + (v.labels && v.labels.language ? " · " + v.labels.language : "") + "</option>").join("");
+      ["#vMale", "#vFemale", "#vOld"].forEach((id) => { $(id).innerHTML = opts; });
+      const pick = (re) => (vs.find((v) => re.test(JSON.stringify(v.labels || {}) + v.name)) || vs[0] || {}).voice_id;
+      $("#vMale").value = pick(/male(?!.*female)/i); $("#vFemale").value = pick(/female/i); $("#vOld").value = pick(/old|deep|male/i);
+      $("#voicesBox").hidden = false; $("#msg").textContent = "Đã tải " + vs.length + " giọng. Chọn giọng rồi bấm Thu giọng.";
+    } catch (e) { $("#msg").textContent = e.message; }
+  }
+  $("#loadVoices").onclick = loadVoices;
+  const prov = () => $("#prov").value;
+  $("#prov").onchange = () => {
+    $("#azBox").hidden = prov() !== "azure"; $("#elBox").hidden = prov() !== "el";
+    $("#incStory").checked = prov() === "azure"; renderList();
+  };
+
   async function synth(j, key, region) {
     const r = await fetch("https://" + region + ".tts.speech.microsoft.com/cognitiveservices/v1", {
       method: "POST",
@@ -79,21 +115,25 @@
 
   $("#go").onclick = async () => {
     const key = $("#key").value.trim(), region = $("#region").value.trim();
-    if (!key || !region) { $("#msg").textContent = "Dán mã (KEY 1) và vùng (Location/Region) của Azure vào trước."; return; }
+    let elCfg = null;
+    if (prov() === "el") {
+      if (!$("#elkey").value.trim() || !$("#vMale").value) { $("#msg").textContent = "Dán API key rồi bấm Tải danh sách giọng trước."; return; }
+      elCfg = { male: $("#vMale").value, female: $("#vFemale").value, old: $("#vOld").value, model: $("#model").value };
+    } else if (!key || !region) { $("#msg").textContent = "Dán mã (KEY 1) và vùng (Location/Region) của Azure vào trước."; return; }
     try { localStorage.setItem("kbs-az-region", region); } catch (e) {}
     const list = renderList(); $("#go").disabled = true; $("#msg").textContent = "Đang thu…";
     let done = 0, failed = 0, q = list.slice();
     const worker = async () => {
       while (q.length) {
         const j = q.shift();
-        try { results[j.id] = { blob: await synth(j, key, region), sig: await sig(j) }; }
-        catch (err) { failed++; $("#msg").textContent = err.message; if (/không đúng/.test(err.message)) { q = []; } }
+        try { results[j.id] = { blob: prov() === "el" ? await synthEL(j, $("#elkey").value.trim(), elCfg) : await synth(j, key, region), sig: await sig(j) + (prov() === "el" ? "e" : "") }; }
+        catch (err) { failed++; $("#msg").textContent = err.message; if (/không đúng|quota|credits|limit/i.test(err.message)) { q = []; } }
         done++; $("#bar").style.width = (done / list.length) * 100 + "%";
         const row = document.getElementById("r-" + j.id);
         if (row) { row.querySelector(".st").textContent = results[j.id] ? "✓" : "✕"; row.querySelector("button").disabled = !results[j.id]; }
       }
     };
-    await Promise.all([worker(), worker(), worker()]);
+    await Promise.all(prov() === "el" ? [worker(), worker()] : [worker(), worker(), worker()]);
     $("#go").disabled = false;
     const ok = list.filter((j) => results[j.id]).length;
     $("#msg").textContent = "Đã thu " + ok + "/" + list.length + " câu." + (failed ? " Có " + failed + " câu lỗi, bấm Thu lại để thử lại." : " Nghe thử rồi bấm Tải về.");
@@ -107,5 +147,5 @@
     const blob = await zip.generateAsync({ type: "blob" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "giong-doc-" + CASE.id + ".zip"; a.click();
   };
-  renderList();
+  $("#prov").onchange();
 })();
