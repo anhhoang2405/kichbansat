@@ -1,0 +1,583 @@
+// Giao diện + nối máy chủ phòng với người chơi.
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const esc = (v) => String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
+    del(k) { try { localStorage.removeItem(k); } catch (e) {} },
+    sget(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+    sset(k, v) { try { sessionStorage.setItem(k, v); } catch (e) {} },
+  };
+  const Q = new URLSearchParams(location.search);
+  const DEV = Q.has("dev");
+  const CASE = window.KBS_CASES["hoa-su"];
+  const charOf = (id) => CASE.characters.find((c) => c.id === id);
+  const ALLCARDS = [].concat(CASE.cards.scene, CASE.cards.r1, CASE.cards.twist, CASE.cards.r2);
+  const cardOf = (id) => ALLCARDS.find((c) => c.id === id);
+
+  // định danh người chơi theo từng tab (để mở nhiều tab thử nghiệm), giữ qua lần tải lại
+  let PID = store.sget("kbs-pid");
+  if (!PID) { PID = "p" + Math.random().toString(36).slice(2, 10); store.sset("kbs-pid", PID); }
+
+  const ui = {
+    view: null, receivedAt: 0, tab: null, lastPhase: null, seenCards: new Set(), newCards: new Set(),
+    status: "", ballot: {}, lastNarrKey: null, chatSeen: 0, epilogueIdx: -1,
+  };
+  let host = null, engine = null, client = null, hostTimer = null;
+
+  // ================= TRANG CHỦ =================
+  function renderHome() {
+    $("#caseCard").innerHTML =
+      '<span class="tag">Vụ án mẫu</span><h2 style="margin-top:10px;font-size:28px">' + esc(CASE.title) + "</h2>" +
+      '<p class="muted">' + esc(CASE.tagline) + "</p>" +
+      '<div class="case-meta"><span class="tag">' + CASE.players + " người chơi</span><span class=tag>~" + CASE.minutes + ' phút</span><span class="tag">Độ khó: ' + esc(CASE.difficulty) + '</span><span class="tag">Bản cách</span></div>' +
+      '<div class="char-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' +
+      CASE.characters.map((c) => '<div class="row" style="gap:8px;flex-wrap:nowrap;align-items:flex-start">' + avatar(c.id) + '<div style="line-height:1.25"><b style="font-size:13px">' + esc(c.name) + '</b><br><span class="dim" style="font-size:12px">' + esc(c.role) + "</span></div></div>").join("") +
+      "</div>";
+    $("#nameIn").value = store.get("kbs-name", "");
+    if (Q.get("room")) $("#codeIn").value = Q.get("room").toUpperCase();
+    const saved = store.get("kbs-host-last", null);
+    if (saved && saved.code && Date.now() - saved.at < 12 * 3600e3 && store.get("kbs-host-" + saved.code, null)) {
+      const b = $("#resumeBtn"); b.hidden = false; b.textContent = "↻ Tiếp tục làm chủ phòng " + saved.code;
+      b.onclick = () => { unlock(); resumeHost(saved.code); };
+    }
+    setTimeout(updateVoiceNote, 800);
+  }
+  function updateVoiceNote() {
+    const ok = KbsAudio.hasVietnameseVoice();
+    $("#voiceNote").textContent = ok ? (KbsAudio.voiceInfo() || "") :
+      "Trình duyệt này chưa có giọng đọc tiếng Việt, lời dẫn sẽ hiện thành phụ đề. Giọng hay nhất: mở bằng Microsoft Edge (giọng HoaiMy/NamMinh) hoặc Chrome trên Android.";
+  }
+  function unlock() { KbsAudio.init(); }
+  function needName() {
+    const n = $("#nameIn").value.trim();
+    if (!n) { $("#homeErr").textContent = "Nhập tên của bạn trước đã."; $("#nameIn").focus(); return null; }
+    store.set("kbs-name", n); return n;
+  }
+
+  $("#testSound").onclick = () => {
+    unlock(); KbsAudio.play("thunder"); flash();
+    setTimeout(() => KbsAudio.speak("Chào mừng đến biệt thự Hoa Sứ. Đêm nay, sẽ có người phải chết."), 900);
+    setTimeout(updateVoiceNote, 300);
+  };
+  $("#createBtn").onclick = () => {
+    const name = needName(); if (!name) return; unlock();
+    startHost(KbsNet.randomCode(), name);
+  };
+  $("#joinBtn").onclick = () => {
+    const name = needName(); if (!name) return;
+    const code = $("#codeIn").value.trim().toUpperCase();
+    if (code.length < 4) { $("#homeErr").textContent = "Nhập mã phòng gồm 5 ký tự."; return; }
+    unlock(); startClient(code, name);
+  };
+  $("#codeIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#joinBtn").click(); });
+
+  // ================= MÁY CHỦ (người tạo phòng) =================
+  function startHost(code, name, savedState) {
+    const state = savedState || KbsEngine.createState(code, CASE.id, PID, name);
+    if (savedState) PID = savedState.hostPid, store.sset("kbs-pid", PID);
+    engine = new KbsEngine.Engine(CASE, state);
+    store.sset("kbs-hostroom", code);
+    engine.setOnline(PID, true);
+    Object.keys(state.players).forEach((pid) => { if (pid !== PID) state.players[pid].online = false; });
+    enterRoom(code);
+    setStatus("connecting");
+    host = new KbsNet.Host(code, {
+      onOpen() { setStatus("online"); hostSync(); },
+      onError(kind) {
+        if (kind === "code-taken") {
+          if (savedState) { setStatus("bad"); toast("Mã phòng cũ vẫn đang bị giữ, thử lại sau ít giây…"); setTimeout(() => host.open(), 5000); return; }
+          host.close(); const nc = KbsNet.randomCode(); state.code = nc; startHost(nc, name, state); return;
+        }
+        setStatus("bad"); toast("Mất kết nối tới dịch vụ kết nối, đang thử lại…");
+      },
+      onHello(pid, pname, conn) {
+        const r = engine.join(pid, pname);
+        if (!r.ok) { host.reject(conn, r.err); return; }
+        hostSync();
+        // người vào lại giữa chừng: phát lại âm nền của vòng hiện tại
+        const ph = engine.phaseDef(); if (ph) host.send(pid, { t: "fx", fx: { kind: "ambience", name: ph.ambience } });
+      },
+      onLeave(pid) { engine.setOnline(pid, false); hostSync(); },
+      onMessage(pid, msg) { hostAction(pid, msg); },
+    });
+    clearInterval(hostTimer);
+    hostTimer = setInterval(() => { if (engine.tick()) hostSync(); }, 1000);
+    window.addEventListener("beforeunload", (e) => { if (engine && engine.s.phase >= 0 && !(engine.phaseDef() || {}).final) { e.preventDefault(); e.returnValue = ""; } });
+  }
+  function resumeHost(code) {
+    const st = store.get("kbs-host-" + code, null); if (!st) return;
+    startHost(code, st.players[st.hostPid].name, st);
+    toast("Đã khôi phục phòng " + code + ". Người chơi sẽ tự kết nối lại.");
+  }
+
+  function hostAction(pid, msg) {
+    const isHost = pid === engine.s.hostPid;
+    switch (msg.t) {
+      case "pick": engine.pick(pid, msg.charId); break;
+      case "shuffle": if (isHost) engine.shuffleSeats(); break;
+      case "allowMissing": if (isHost) engine.s.allowMissing = !!msg.on; break;
+      case "start": if (isHost) { const r = engine.start(Number(msg.pace) || 1); if (!r.ok) engine.emit({ to: pid, kind: "toast", text: r.why }); } break;
+      case "ready": engine.setReady(pid, msg.on); break;
+      case "search": engine.search(pid, msg.loc); break;
+      case "reveal": engine.revealCard(pid, msg.id); break;
+      case "give": engine.giveCard(pid, msg.id, msg.to); break;
+      case "chat": engine.chat(pid, msg.text, msg.to); break;
+      case "vote": engine.vote(pid, msg.ballot || {}); break;
+      case "hint": engine.requestHint(pid); break;
+      case "done": engine.doneSpeaking(pid); break;
+      case "pause": if (isHost) engine.pause(!!msg.on); break;
+      case "add": if (isHost) engine.addTime(5); break;
+      case "next": if (isHost) engine.next(); break;
+      case "kick": if (isHost && msg.pid !== pid && engine.s.phase < 0) { delete engine.s.players[msg.pid]; engine.s.order = engine.s.order.filter((x) => x !== msg.pid); } break;
+      default: return;
+    }
+    hostSync();
+  }
+  function hostSync() {
+    if (!engine) return;
+    const fx = engine.takeFx();
+    const pids = engine.s.order.slice();
+    fx.forEach((f) => {
+      const targets = f.to ? [f.to] : pids;
+      targets.forEach((p) => { if (p === f.except) return; deliver(p, { t: "fx", fx: f }); });
+    });
+    pids.forEach((p) => deliver(p, { t: "view", view: engine.viewFor(p) }));
+    store.set("kbs-host-" + engine.s.code, engine.s);
+    store.set("kbs-host-last", { code: engine.s.code, at: Date.now() });
+  }
+  function deliver(pid, msg) {
+    if (pid === PID) onMessage(msg); else host && host.send(pid, msg);
+  }
+
+  // ================= NGƯỜI CHƠI =================
+  function startClient(code, name) {
+    store.sset("kbs-room", code);
+    enterRoom(code);
+    client = new KbsNet.Client(code, PID, name, {
+      onStatus(s) {
+        setStatus(s === "online" ? "online" : s === "connecting" ? "connecting" : "bad");
+        if (s === "missing") toast("Không tìm thấy phòng " + code + ". Kiểm tra lại mã, hoặc chủ phòng chưa mở trang.");
+        if (s === "lost") toast("Mất kết nối với chủ phòng, đang nối lại…");
+      },
+      onMessage,
+    });
+  }
+  function send(msg) {
+    if (engine) { hostAction(PID, msg); return; }
+    if (!client || !client.send(msg)) toast("Chưa kết nối được tới chủ phòng.");
+  }
+
+  function onMessage(msg) {
+    if (!msg) return;
+    if (msg.t === "view") { ui.view = msg.view; ui.receivedAt = Date.now(); render(); }
+    else if (msg.t === "fx") handleFx(msg.fx);
+    else if (msg.t === "rejected") { toast(msg.text); setTimeout(() => location.href = location.pathname + location.search.replace(/([?&])room=[^&]*/, "$1"), 2500); }
+  }
+
+  function handleFx(f) {
+    if (f.kind === "narrate") { ui.lastNarrKey = f.key; playNarration(f.key); }
+    else if (f.kind === "ambience") { KbsAudio.setAmbience(f.name); setRain(f.name); }
+    else if (f.kind === "say") { if (f.sfx) KbsAudio.play(f.sfx); subtitle(f.text); KbsAudio.speak(f.text).then(() => subtitle(null)); }
+    else if (f.kind === "sfx") KbsAudio.play(f.name);
+    else if (f.kind === "toast") toast(f.text);
+    else if (f.kind === "found") { KbsAudio.play("paper"); ui.newCards.add(f.card); showFound(f.card, f.given); }
+  }
+
+  function playNarration(key) {
+    const lines = CASE.narration[key] || [];
+    const after = key === "reveal" ? () => playEpilogue() : null;
+    KbsAudio.narrate(lines, (line) => {
+      if (!line) { subtitle(null); document.body.classList.remove("candle"); if (after) after(); return; }
+      if (line.say) subtitle(line.say, line.voice === "old");
+    });
+  }
+  function playEpilogue() {
+    const lines = CASE.solution.epilogue.map((e, i) => ({ say: e.say, idx: i }));
+    KbsAudio.narrate(lines, (line) => {
+      ui.epilogueIdx = line ? line.idx : -1;
+      document.querySelectorAll(".epi").forEach((el, i) => el.classList.toggle("speaking", i === ui.epilogueIdx));
+      subtitle(line ? line.say : null);
+    });
+  }
+
+  // ================= HIỂN THỊ PHÒNG =================
+  function enterRoom(code) {
+    $("#home").hidden = true; $("#room").hidden = false;
+    $("#caseTitleSmall").textContent = CASE.title;
+    $("#codePill").textContent = code;
+    const url = new URL(location.href); url.searchParams.set("room", code);
+    history.replaceState(null, "", url.toString());
+    $("#codePill").onclick = () => copyText(inviteLink(), "Đã chép đường link mời. Gửi cho bạn bè nhé.");
+    KbsAudio.setAmbience("storm"); setRain("storm");
+  }
+  function inviteLink() { const u = new URL(location.href); u.searchParams.set("room", ui.view ? ui.view.code : $("#codePill").textContent); return u.toString(); }
+  function copyText(t, msg) {
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(msg), () => { prompt("Chép đường link này:", t); });
+  }
+  function setStatus(s) { const d = $("#netDot"); d.className = "net-dot " + (s === "online" ? "online" : s === "bad" ? "bad" : ""); d.title = s === "online" ? "Đã kết nối" : s === "bad" ? "Mất kết nối" : "Đang kết nối"; }
+
+  function avatar(charId, small) {
+    const c = charOf(charId);
+    const ini = c ? c.short.split(" ").pop()[0] : "?";
+    return '<span class="avatar" style="background:' + (c ? c.color : "#555") + (small ? ";width:28px;height:28px;font-size:12px" : "") + '">' + esc(ini) + "</span>";
+  }
+  const isHostMe = () => ui.view && ui.view.hostPid === PID;
+  const me = () => (ui.view && ui.view.me) || {};
+  const playerByPid = (pid) => ui.view.players.find((p) => p.pid === pid);
+  const labelPid = (pid) => { const p = playerByPid(pid); if (!p) return "?"; const c = charOf(p.charId); return c ? c.short : p.name; };
+
+  function render() {
+    const v = ui.view; if (!v) return;
+    const ph = v.phase >= 0 ? CASE.phases[v.phase] : null;
+    if (v.code && $("#codePill").textContent !== v.code) $("#codePill").textContent = v.code;
+    // tiêu đề vòng
+    $("#phaseName").textContent = ph ? ph.name : "Phòng chờ";
+    $("#phaseScene").textContent = ph ? ph.scene : "Chọn nhân vật, chờ đủ người";
+    $("#steps").innerHTML = CASE.phases.map((p, i) => '<i class="' + (i < v.phase ? "done" : i === v.phase ? "cur" : "") + '" title="' + esc(p.name) + '"></i>').join("");
+    $("#hostCtl").hidden = !(isHostMe() && v.phase >= 0 && !(ph && ph.final));
+    $("#pauseBtn").textContent = v.paused ? "▶" : "⏸";
+
+    // đổi vòng: chuyển tab phù hợp
+    if (ui.lastPhase !== v.phase) {
+      const prev = ui.lastPhase; ui.lastPhase = v.phase;
+      if (ph) {
+        ui.tab = ph.vote ? "vote" : ph.final ? "result" : ph.search ? "search" : ph.key === "intro" ? "story" : ph.showScript ? "script" : (prev === null ? "script" : ui.tab === "search" ? "clues" : ui.tab);
+        if (prev !== null && prev !== undefined) { KbsAudio.play("whoosh"); window.scrollTo({ top: 0, behavior: "smooth" }); }
+      } else ui.tab = "lobby";
+      if (ph && ph.key === "intro" && prev !== null) document.body.classList.add("candle");
+    }
+    renderTabs(v, ph);
+    renderContent(v, ph);
+    renderPlayers(v);
+    renderChat(v);
+    renderSpot(v);
+  }
+
+  function renderTabs(v, ph) {
+    const tabs = [];
+    if (!ph) tabs.push(["lobby", "Chọn nhân vật"]);
+    if (ph) tabs.push(["script", "Kịch bản của tôi"]);
+    if (ph) tabs.push(["clues", "Manh mối", v.myCards.length + v.publicCards.length]);
+    if (ph && ph.search) tabs.push(["search", "Lục soát", v.search ? v.search.left : 0]);
+    if (ph && ph.vote) tabs.push(["vote", "Bỏ phiếu"]);
+    if (ph && ph.final) tabs.push(["result", "Kết quả"]);
+    tabs.push(["story", "Bối cảnh"]);
+    if (ph) tabs.push(["notes", "Sổ tay"]);
+    if (!tabs.some((t) => t[0] === ui.tab)) ui.tab = tabs[0][0];
+    $("#tabs").innerHTML = tabs.map((t) => '<button data-tab="' + t[0] + '" class="' + (t[0] === ui.tab ? "on" : "") + '">' + esc(t[1]) + (t[2] ? '<span class="badge">' + t[2] + "</span>" : "") + "</button>").join("");
+  }
+  $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; ui.tab = b.dataset.tab; render(); });
+
+  let lastContentKey = "";
+  function renderContent(v, ph) {
+    const el = $("#content");
+    // Sổ tay: không vẽ lại khi đang gõ
+    if (ui.tab === "notes") {
+      if (lastContentKey === "notes") return;
+      lastContentKey = "notes";
+      el.innerHTML = '<h2>Sổ tay</h2><p class="muted">Ghi chú riêng, chỉ lưu trên máy bạn.</p><textarea class="input notes" id="notesIn" placeholder="20:30 …&#10;22:30 …&#10;Ai nói dối điều gì?"></textarea><div class="timeline-hint">Mẹo: ghi mốc giờ của từng người vào một dòng, so lời khai với thẻ manh mối.</div>';
+      const ta = $("#notesIn"); ta.value = store.get("kbs-notes-" + v.code, ""); ta.oninput = () => store.set("kbs-notes-" + v.code, ta.value);
+      return;
+    }
+    if (ui.tab === "vote" && lastContentKey === "vote" && !v.myVote) return; // giữ lựa chọn đang điền
+    lastContentKey = ui.tab;
+    const help = ph ? '<div class="help">' + esc(ph.help) + "</div>" : "";
+    let html = "";
+    if (ui.tab === "lobby") html = lobbyHtml(v);
+    else if (ui.tab === "script") html = help + scriptHtml(v, ph);
+    else if (ui.tab === "clues") html = help + cluesHtml(v);
+    else if (ui.tab === "search") html = help + searchHtml(v);
+    else if (ui.tab === "vote") html = help + voteHtml(v);
+    else if (ui.tab === "result") html = resultHtml(v);
+    else if (ui.tab === "story") html = (ph && ph.key === "intro" ? help : "") + storyHtml(v, ph);
+    el.innerHTML = html + readyHtml(v, ph);
+  }
+
+  function readyHtml(v, ph) {
+    if (!ph || ph.final || ph.vote) return "";
+    const mine = (playerByPid(PID) || {}).ready;
+    const seated = v.players.filter((p) => p.charId);
+    const n = seated.filter((p) => p.ready).length;
+    let s = '<div class="actions" style="margin-top:22px;border-top:1px solid var(--line);padding-top:14px">' +
+      '<button class="btn ' + (mine ? "gold" : "") + '" data-act="ready">' + (mine ? "✓ Đã sẵn sàng" : "Sẵn sàng sang vòng sau") + "</button>" +
+      '<span class="muted" style="font-size:13px">' + n + "/" + seated.length + " người sẵn sàng. Khi tất cả sẵn sàng hoặc hết giờ, quản trò sẽ chuyển vòng.</span>";
+    if (v.hint && v.hint.given < v.hint.total) s += '<button class="btn small" data-act="hint">' + (v.hint.mine ? "Bỏ xin gợi ý" : "Xin gợi ý") + " (" + v.hint.votes + "/" + v.hint.need + ")</button>";
+    return s + "</div>";
+  }
+
+  function lobbyHtml(v) {
+    const mine = me().charId;
+    const chk = v.canStart || { ok: false };
+    let s = "<h2>Chọn nhân vật</h2><p class='muted'>Vụ án cần " + CASE.players + " người. Gửi mã <b style='color:var(--gold);letter-spacing:.15em'>" + esc(v.code) + "</b> hoặc bấm vào mã phòng phía trên để chép đường link mời.</p>";
+    s += '<div class="char-grid">' + CASE.characters.map((c) => {
+      const holder = v.players.find((p) => p.charId === c.id);
+      const isMine = mine === c.id;
+      return '<div class="char ' + (isMine ? "mine " : "") + (holder && !isMine ? "taken" : "") + '"><div class="row">' + avatar(c.id) + "<h3>" + esc(c.name) + '</h3></div><div class="role">' + esc(c.age) + " tuổi · " + esc(c.role) + '</div><div class="look">' + esc(c.look) + "</div>" +
+        (holder ? '<div class="dim" style="font-size:13px">' + (isMine ? "Bạn đã chọn" : "Đã có " + esc(holder.name)) + "</div>" : "") +
+        '<div class="actions">' + (isMine ? '<button class="btn small" data-act="pick" data-id="">Bỏ chọn</button>' : !holder ? '<button class="btn small gold" data-act="pick" data-id="' + c.id + '">Chọn vai này</button>' : "") + "</div></div>";
+    }).join("") + "</div>";
+    if (isHostMe()) {
+      s += '<div class="panel" style="padding:16px;margin-top:18px;background:rgba(0,0,0,.25)"><h3>Bạn là chủ phòng</h3>' +
+        '<div class="actions"><button class="btn small" data-act="shuffle">Chia vai ngẫu nhiên</button>' +
+        '<label class="row" style="gap:6px;font-size:13px">Nhịp chơi <select id="paceSel" class="input" style="width:auto;padding:5px">' +
+        '<option value="1">Chuẩn (~150 phút)</option><option value="0.6">Nhanh (~90 phút)</option><option value="0.4">Rất nhanh (~60 phút)</option>' + (DEV ? '<option value="0.03">Thử máy (~5 phút)</option>' : "") + "</select></label>" +
+        '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="allowMissing" ' + (v.allowMissing ? "checked" : "") + "> Cho phép chơi thiếu người (thử nghiệm)</label></div>" +
+        '<div class="actions" style="margin-top:12px"><button class="btn primary" data-act="start" ' + (chk.ok ? "" : "disabled") + ">Bắt đầu ván chơi</button><span class='muted' style='font-size:13px'>" + esc(chk.ok ? "Mọi thứ đã sẵn sàng." : chk.why || "") + "</span></div>" +
+        '<p class="dim" style="font-size:12px;margin-bottom:0">Máy của bạn là quản trò: đừng đóng tab trong lúc chơi. Nếu lỡ tải lại trang, bấm "Tiếp tục làm chủ phòng" ở trang chủ.</p></div>';
+    } else s += '<p class="muted" style="margin-top:18px">Chờ chủ phòng bắt đầu ván chơi…</p>';
+    s += '<h3 style="margin-top:22px">Luật chơi</h3><ul class="muted">' + CASE.rules.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>";
+    return s;
+  }
+
+  function scriptHtml(v, ph) {
+    const c = charOf(me().charId);
+    if (!c) return "<p class='muted'>Bạn đang xem với tư cách khán giả.</p>";
+    if (ph.key === "intro") return "<h2>Kịch bản của bạn</h2><p class='muted'>Kịch bản riêng sẽ mở ở vòng sau. Bạn sẽ vào vai <b>" + esc(c.name) + "</b>.</p>";
+    return '<div class="script"><div class="head">' + avatar(c.id) + '<div><h2 style="margin:0">' + esc(c.name) + '</h2><div class="muted">' + esc(c.age) + " tuổi · " + esc(c.role) + " · " + esc(c.look) + "</div></div></div>" +
+      (c.culprit ? '<p style="font-family:var(--sans);font-size:14px"><span class="seal">BẠN LÀ HUNG THỦ</span> &nbsp;Đừng để ai biết. Hãy đọc kỹ kẽ hở của mình ở đoạn cuối.</p>' : '<p style="font-family:var(--sans);font-size:14px" class="muted">Bạn không phải hung thủ. Nhưng bạn có điều phải giấu.</p>') +
+      '<div class="actions" style="margin-bottom:14px"><button class="btn small" data-act="readScript">🔈 Đọc to kịch bản cho tôi</button><button class="btn small ghost" data-act="stopRead">Dừng đọc</button></div>' +
+      c.story.map((p) => "<p>" + esc(p) + "</p>").join("") +
+      '<div class="missions"><b>Nhiệm vụ của tôi</b><ul>' + c.missionsText.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div></div>";
+  }
+
+  function cardHtml(id, opts) {
+    const c = cardOf(id); opts = opts || {};
+    const rot = ((id.charCodeAt(id.length - 1) % 5) - 2) * 0.6;
+    let s = '<div class="card ' + (opts.secret ? "secret " : "") + (ui.newCards.has(id) ? "new" : "") + '" style="--rot:' + rot + 'deg"><span class="cid">' + esc(c.id) + (c.star ? " ★" : "") + '</span><span class="cloc">' + esc(c.loc) + "</span><h4>" + esc(c.title) + "</h4><p>" + esc(c.text) + "</p>";
+    if (opts.by) s += '<div class="by">' + esc(opts.by) + "</div>";
+    if (opts.gm) s += '<div class="gm"><b>' + esc(c.kind) + ".</b> " + esc(c.gm) + "</div>";
+    if (opts.actions) s += '<div class="card-actions">' + opts.actions + "</div>";
+    return s + "</div>";
+  }
+
+  function cluesHtml(v) {
+    const pubIds = new Set(v.publicCards.map((p) => p.id));
+    const mineSecret = v.myCards.filter((id) => !pubIds.has(id));
+    const others = v.players.filter((p) => p.pid !== PID && p.charId);
+    let s = '<div class="section-title">Thẻ bạn đang giữ kín <span class="tag">' + mineSecret.length + "</span></div>";
+    s += mineSecret.length ? '<div class="cards">' + mineSecret.map((id) => cardHtml(id, {
+      secret: true, by: "Chỉ bạn thấy thẻ này",
+      actions: '<button data-act="reveal" data-id="' + id + '">Công khai cho cả bàn</button><select data-act="give" data-id="' + id + '"><option value="">Đưa cho…</option>' + others.map((p) => '<option value="' + p.pid + '">' + esc(charOf(p.charId).short) + "</option>").join("") + "</select>",
+    })).join("") + "</div>" : '<p class="muted">Chưa có. Đi lục soát ở vòng điều tra để tìm thẻ.</p>';
+    s += '<div class="section-title">Thẻ đã công khai <span class="tag">' + v.publicCards.length + "</span></div>";
+    const sorted = v.publicCards.slice().sort((a, b) => ALLCARDS.findIndex((c) => c.id === a.id) - ALLCARDS.findIndex((c) => c.id === b.id));
+    s += sorted.length ? '<div class="cards">' + sorted.map((p) => cardHtml(p.id, {
+      by: p.by === "gm" ? "Quản trò công khai" : "Công khai bởi " + labelPid(p.by) + (p.holder && p.holder !== p.by ? " · đang ở chỗ " + labelPid(p.holder) : ""),
+      actions: p.holder === PID ? '<select data-act="give" data-id="' + p.id + '"><option value="">Đưa cho…</option>' + others.map((o) => '<option value="' + o.pid + '">' + esc(charOf(o.charId).short) + "</option>").join("") + "</select>" : "",
+    })).join("") + "</div>" : '<p class="muted">Chưa có thẻ nào được công khai.</p>';
+    return s;
+  }
+
+  function searchHtml(v) {
+    const S = v.search; if (!S) return "<p class='muted'>Vòng này không lục soát.</p>";
+    let s = "<h2>Lục soát</h2><p class='muted'>Bạn còn <b style='color:var(--gold)'>" + S.left + "/" + S.per + "</b> lượt. Mỗi lượt rút thẻ trên cùng ở địa điểm bạn chọn. Thẻ rút được chỉ mình bạn thấy cho tới khi bạn công khai.</p>";
+    s += '<div class="locs">' + S.locs.map((L) => '<button class="loc" data-act="search" data-loc="' + esc(L.loc) + '" ' + (S.left <= 0 || L.left <= 0 || L.blocked ? "disabled" : "") + "><b>" + esc(L.loc) + "</b><span>" + (L.blocked ? "Phòng của bạn, không được lục" : L.left ? "Còn " + L.left + " thứ chưa ai động tới" : "Đã bị lục sạch") + "</span></button>").join("") + "</div>";
+    return s;
+  }
+
+  function voteHtml(v) {
+    const B = CASE.ballot;
+    if (v.myVote) {
+      const n = v.players.filter((p) => p.charId && p.voted).length, t = v.players.filter((p) => p.charId).length;
+      return '<div class="verdict"><h2>Đã nộp phiếu</h2><p class="muted">' + n + "/" + t + " người đã bỏ phiếu. Kết quả sẽ mở khi mọi người nộp xong hoặc hết giờ.</p></div>";
+    }
+    const b = ui.ballot;
+    const opt = (q, id, label, extra) => '<button class="opt ' + (b[q] === id ? "on" : "") + '" data-act="ballot" data-q="' + q + '" data-v="' + id + '">' + (extra || "") + "<span>" + esc(label) + "</span></button>";
+    let s = '<div class="vote"><h2>Phiếu bầu kín</h2>';
+    s += "<h3>1. " + esc(B.culprit.label) + '</h3><div class="opts">' + CASE.characters.map((c) => opt("culprit", c.id, c.name, avatar(c.id, true))).join("") + "</div>";
+    s += "<h3>2. " + esc(B.time.label) + '</h3><div class="opts">' + B.time.options.map((o) => opt("time", o.id, o.text)).join("") + "</div>";
+    s += "<h3>3. " + esc(B.motive.label) + '</h3><div class="opts">' + B.motive.options.map((o) => opt("motive", o.id, o.text)).join("") + "</div>";
+    s += '<div class="actions" style="margin-top:18px"><button class="btn primary" data-act="submitVote" ' + (b.culprit && b.time && b.motive ? "" : "disabled") + ">Nộp phiếu</button><span class='muted' style='font-size:13px'>Nộp rồi không sửa được.</span></div></div>";
+    return s;
+  }
+
+  function resultHtml(v) {
+    const R = v.results; if (!R) return "<p class='muted'>Đang tổng hợp…</p>";
+    const culprit = charOf(CASE.ballot.culprit.answer);
+    const total = Object.values(R.tally).reduce((a, b) => a + b, 0) || 1;
+    let s = '<div class="verdict"><span class="tag">Hung thủ</span><h2 style="margin-top:8px">' + esc(culprit.name) + "</h2><p>" + esc(CASE.solution.summary) + '</p><p style="font-size:18px;font-family:var(--serif);color:' + (R.caught ? "#9fd49a" : "#ff7b7b") + '">' + (R.caught ? "Cả bàn đã vạch mặt hung thủ." : "Hung thủ đã thoát.") + "</p></div>";
+    s += '<div class="section-title">Phiếu bầu</div><div class="bars">' + CASE.characters.map((c) => '<div class="bar"><span>' + esc(c.short) + '</span><div class="fill" style="width:' + (R.tally[c.id] / total) * 100 + "%;" + (c.culprit ? "background:var(--gold)" : "") + '"></div><b>' + R.tally[c.id] + "</b></div>").join("") + "</div>";
+    s += '<div class="section-title">Bảng điểm</div><table class="score-table"><tr><th>Người chơi</th><th>Phiếu</th><th>Chi tiết</th><th>Điểm</th></tr>' +
+      R.rows.map((r, i) => {
+        const c = charOf(r.charId);
+        const vote = r.vote ? esc(charOf(r.vote.culprit).short) + ", " + esc(CASE.ballot.time.options.find((o) => o.id === r.vote.time).text) : "<span class=dim>không nộp</span>";
+        return "<tr><td>" + (i === 0 ? "🏆 " : "") + "<b>" + esc(r.name) + "</b><br><span class=dim>" + esc(c.name) + (r.culprit ? " (hung thủ)" : "") + "</span></td><td>" + vote + '</td><td><ul class="items">' + r.items.map((it) => '<li class="' + (it.ok ? "ok" : "no") + '">' + (it.ok ? "+" + it.pts : "0") + " · " + esc(it.text) + "</li>").join("") + '</ul></td><td class="pts">' + r.score + "</td></tr>";
+      }).join("") + "</table>";
+    s += '<div class="section-title">Phục bàn <button class="btn small" data-act="epilogue">🔈 Nghe kể lại</button></div>' + CASE.solution.epilogue.map((e, i) => '<div class="epi ' + (i === ui.epilogueIdx ? "speaking" : "") + '"><div class="row" style="margin-bottom:6px">' + avatar(e.who, true) + "<b style='font-family:var(--sans);font-size:14px'>" + esc(charOf(e.who).name) + "</b></div>" + esc(e.say) + "</div>").join("");
+    s += '<div class="section-title">Chuỗi suy luận</div><ol class="chain">' + CASE.solution.chain.map((c) => "<li><b>" + esc(c[0]) + ".</b> " + esc(c[1]) + "</li>").join("") + "</ol>";
+    s += '<div class="section-title">Toàn bộ thẻ manh mối</div><div class="cards">' + ALLCARDS.map((c) => cardHtml(c.id, { gm: true, by: R.holders[c.id] ? "Cuối game ở chỗ " + labelPid(R.holders[c.id]) : "" })).join("") + "</div>";
+    s += '<div class="section-title">Cùng bàn lại</div><ul>' + CASE.solution.debrief.map((q) => "<li>" + esc(q) + "</li>").join("") + "</ul>";
+    if (isHostMe()) s += '<div class="actions" style="margin-top:18px"><button class="btn" data-act="newGame">Chơi ván mới</button></div>';
+    return s;
+  }
+
+  function storyHtml(v, ph) {
+    let s = "<h2>" + esc(CASE.title) + "</h2>" + CASE.intro.map((p) => '<p style="font-family:var(--serif);font-size:16px;line-height:1.75">' + esc(p) + "</p>").join("");
+    s += '<h3 style="margin-top:20px">Các nhân vật</h3><div class="char-grid">' + CASE.characters.map((c) => {
+      const p = v.players.find((x) => x.charId === c.id);
+      return '<div class="char"><div class="row">' + avatar(c.id) + "<h3>" + esc(c.name) + '</h3></div><div class="role">' + esc(c.age) + " tuổi · " + esc(c.role) + '</div><div class="look">Tối nay mặc: ' + esc(c.look) + "</div>" + (p ? '<div class="dim" style="font-size:13px">Người chơi: ' + esc(p.name) + "</div>" : "") + "</div>";
+    }).join("") + "</div>";
+    if (ph) s += '<h3 style="margin-top:20px">Luật chơi</h3><ul class="muted">' + CASE.rules.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>";
+    return s;
+  }
+
+  function renderPlayers(v) {
+    const spk = v.spotlight ? v.spotlight.pid : null;
+    $("#players").innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Người chơi</b><span class="dim" style="font-size:12px">' + v.players.filter((p) => p.online).length + " trực tuyến</span></div>" +
+      v.players.map((p) => {
+        const c = charOf(p.charId);
+        const ph = v.phase >= 0 ? CASE.phases[v.phase] : null;
+        const st = [];
+        if (p.host) st.push("👑");
+        if (ph && ph.vote) st.push(p.voted ? "đã bầu" : "…");
+        else if (ph && p.ready) st.push("✓");
+        if (!p.online) st.push("mất kết nối");
+        return '<div class="pl ' + (p.online ? "" : "off ") + (spk === p.pid ? "speaking" : "") + '">' + (c ? avatar(c.id) : '<span class="avatar" style="background:#444">?</span>') +
+          '<div class="nm">' + (c ? esc(c.name) : "<i class=dim>chưa chọn vai</i>") + "<small>" + esc(p.name) + (p.pid === PID ? " (bạn)" : "") + "</small></div><div class='st'>" + st.join(" ") +
+          (isHostMe() && v.phase < 0 && p.pid !== PID ? ' <button class="btn small ghost" data-act="kick" data-pid="' + p.pid + '" title="Mời ra">✕</button>' : "") + "</div></div>";
+      }).join("");
+    // danh sách người nhận tin nhắn riêng
+    const sel = $("#chatTo"), cur = sel.value;
+    const opts = '<option value="">Cả bàn</option>' + v.players.filter((p) => p.pid !== PID).map((p) => '<option value="' + p.pid + '">Riêng: ' + esc(p.charId ? charOf(p.charId).short : p.name) + "</option>").join("");
+    if (sel.dataset.sig !== opts) { sel.innerHTML = opts; sel.dataset.sig = opts; sel.value = cur; }
+  }
+
+  function renderChat(v) {
+    const log = $("#chatlog");
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
+    log.innerHTML = v.chat.map((m) => {
+      if (m.from === "gm") return '<div class="msg ' + (m.kind || "gm") + '">' + esc(m.text) + "</div>";
+      const p = playerByPid(m.from), c = p && charOf(p.charId);
+      const who = (c ? c.short : p ? p.name : "?") + (m.to ? " → " + labelPid(m.to) : "");
+      return '<div class="msg ' + (m.to ? "dm" : "") + '"><div class="who" style="color:' + (c ? c.color : "#aaa") + '">' + esc(who) + (m.to ? " (riêng)" : "") + '</div><div class="txt">' + esc(m.text) + "</div></div>";
+    }).join("");
+    if (atBottom || ui.chatSeen !== v.chat.length) log.scrollTop = log.scrollHeight;
+    ui.chatSeen = v.chat.length;
+  }
+  $("#chatform").addEventListener("submit", (e) => {
+    e.preventDefault(); const t = $("#chatIn").value.trim(); if (!t) return;
+    send({ t: "chat", text: t, to: $("#chatTo").value || null }); $("#chatIn").value = "";
+  });
+
+  function renderSpot(v) {
+    const el = $("#spot");
+    if (!v.spotlight) { el.hidden = true; return; }
+    el.hidden = false;
+    const p = playerByPid(v.spotlight.pid), c = p && charOf(p.charId);
+    const mine = v.spotlight.pid === PID;
+    el.innerHTML = (c ? avatar(c.id) : "") + '<div class="grow"><div class="dim" style="font-size:12px">' + esc(v.spotlight.label) + " · người " + (v.spotlight.idx + 1) + "/" + v.spotlight.total + '</div><div class="who">' + (mine ? "Đến lượt bạn nói" : "Đang nói: " + esc(c ? c.name : "?")) + '</div></div><div class="t" id="spotT"></div>' +
+      (mine || isHostMe() ? '<button class="btn small gold" data-act="done">' + (mine ? "Tôi nói xong" : "Chuyển người") + "</button>" : "");
+  }
+
+  // đồng hồ cục bộ
+  setInterval(() => {
+    const v = ui.view; if (!v) return;
+    const el = $("#timer");
+    if (v.remaining == null) { el.textContent = ""; return; }
+    const rem = v.paused ? v.remaining : Math.max(0, v.remaining - (Date.now() - ui.receivedAt));
+    el.textContent = fmt(rem) + (v.paused ? " ⏸" : "");
+    el.className = rem < 60000 && !v.paused ? "low" : "";
+    if (v.spotlight) {
+      const t = $("#spotT"); if (t) t.textContent = fmt(v.paused ? v.spotlight.remaining : Math.max(0, v.spotlight.remaining - (Date.now() - ui.receivedAt)));
+    }
+  }, 250);
+  const fmt = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+
+  // ================= HÀNH ĐỘNG =================
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act]"); if (!b || b.tagName === "SELECT") return;
+    const a = b.dataset.act;
+    if (a === "pick") send({ t: "pick", charId: b.dataset.id || null });
+    else if (a === "shuffle") send({ t: "shuffle" });
+    else if (a === "allowMissing") send({ t: "allowMissing", on: b.checked });
+    else if (a === "start") { const p = $("#paceSel"); send({ t: "start", pace: p ? p.value : 1 }); }
+    else if (a === "ready") send({ t: "ready", on: !(playerByPid(PID) || {}).ready });
+    else if (a === "search") send({ t: "search", loc: b.dataset.loc });
+    else if (a === "reveal") { if (confirm("Công khai thẻ " + b.dataset.id + " cho cả bàn? Không thể rút lại.")) send({ t: "reveal", id: b.dataset.id }); }
+    else if (a === "hint") send({ t: "hint" });
+    else if (a === "done") send({ t: "done" });
+    else if (a === "kick") send({ t: "kick", pid: b.dataset.pid });
+    else if (a === "ballot") { ui.ballot[b.dataset.q] = b.dataset.v; lastContentKey = ""; render(); }
+    else if (a === "submitVote") { if (confirm("Nộp phiếu? Sau khi nộp không sửa được.")) { send({ t: "vote", ballot: ui.ballot }); lastContentKey = ""; } }
+    else if (a === "readScript") { const c = charOf(me().charId); if (c) readLong(c.story); }
+    else if (a === "stopRead") { KbsAudio.stopSpeech(); subtitle(null); }
+    else if (a === "epilogue") playEpilogue();
+    else if (a === "newGame") { if (confirm("Mở phòng mới? Ván hiện tại sẽ kết thúc.")) { store.del("kbs-host-" + ui.view.code); store.del("kbs-host-last"); location.href = location.pathname + (Q.get("signal") ? "?signal=" + Q.get("signal") : ""); } }
+  });
+  document.addEventListener("change", (e) => {
+    const s = e.target.closest("select[data-act=give]"); if (!s || !s.value) return;
+    const to = playerByPid(s.value);
+    if (confirm("Đưa thẻ " + s.dataset.id + " cho " + (to && to.charId ? charOf(to.charId).short : "người này") + "?")) send({ t: "give", id: s.dataset.id, to: s.value });
+    s.value = "";
+  });
+  function readLong(paras) { KbsAudio.narrate(paras.map((p) => ({ say: p })), (l) => subtitle(l ? l.say : null)); }
+
+  $("#pauseBtn").onclick = () => send({ t: "pause", on: !ui.view.paused });
+  $("#addBtn").onclick = () => send({ t: "add" });
+  $("#nextBtn").onclick = () => { if (confirm("Chuyển ngay sang vòng sau?")) send({ t: "next" }); };
+
+  // âm thanh
+  $("#soundBtn").onclick = () => {
+    const p = $("#audioPop"); p.hidden = !p.hidden;
+    $("#volIn").value = KbsAudio.settings.volume; $("#voiceIn").checked = KbsAudio.settings.voice; $("#rateIn").value = KbsAudio.settings.rate;
+    $("#voiceInfo").textContent = KbsAudio.voiceInfo() || "Chưa có giọng tiếng Việt trên trình duyệt này: lời dẫn hiện thành phụ đề. Dùng Microsoft Edge để có giọng đọc tự nhiên.";
+  };
+  $("#volIn").oninput = (e) => KbsAudio.setVolume(Number(e.target.value));
+  $("#voiceIn").onchange = (e) => KbsAudio.setVoice(e.target.checked);
+  $("#rateIn").oninput = (e) => KbsAudio.setRate(Number(e.target.value));
+  $("#replayBtn").onclick = () => { if (ui.lastNarrKey || ui.view) playNarration(ui.lastNarrKey || CASE.phases[Math.max(0, ui.view.phase)].narrate); };
+  document.addEventListener("click", () => KbsAudio.init(), { once: false, capture: true });
+
+  // ================= HIỆU ỨNG =================
+  let subTimer = null;
+  function subtitle(text, old) {
+    const el = $("#subtitle"); clearTimeout(subTimer);
+    if (!text) { subTimer = setTimeout(() => el.classList.remove("on"), 600); return; }
+    el.innerHTML = esc(text) + '<button class="btn small skip" id="skipSub">Bỏ qua ⏭</button>'; el.classList.toggle("old", !!old); el.classList.add("on");
+    $("#skipSub").onclick = (e) => { e.stopPropagation(); KbsAudio.stopSpeech(); el.classList.remove("on"); document.body.classList.remove("candle"); };
+  }
+  let toastTimer = null;
+  function toast(t) { const el = $("#toast"); el.textContent = t; el.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 3800); }
+  function flash(red) { const f = $("#flash"); f.classList.remove("on", "red"); void f.offsetWidth; if (red) f.classList.add("red"); f.classList.add("on"); }
+  window.addEventListener("kbs-vfx", (e) => {
+    const k = e.detail;
+    if (k === "lightning") flash();
+    else if (k === "flash") flash(true);
+    else if (k === "blackout") { const b = $("#black"); b.classList.add("on"); setTimeout(() => b.classList.remove("on"), 1400); document.body.classList.add("candle"); }
+  });
+  document.addEventListener("pointermove", (e) => { document.body.style.setProperty("--mx", e.clientX + "px"); document.body.style.setProperty("--my", e.clientY + "px"); });
+
+  function showFound(id, given) {
+    const o = $("#overlay");
+    o.innerHTML = '<div><div class="found-title">' + (given ? "Bạn được đưa một thẻ" : "Bạn tìm thấy…") + "</div>" + cardHtml(id, { secret: true, by: "Thẻ đang nằm trong tay bạn. Xem ở mục Manh mối." }) + '<div style="text-align:center;margin-top:14px"><button class="btn gold" id="closeFound">Cất vào túi</button></div></div>';
+    o.hidden = false; $("#closeFound").onclick = () => (o.hidden = true);
+    o.onclick = (e) => { if (e.target === o) o.hidden = true; };
+  }
+
+  // mưa
+  const cv = $("#rain"), cx = cv.getContext("2d"); let drops = [], rainLevel = 1;
+  function setRain(amb) { rainLevel = { storm: 1, dark: 0.8, clock: 0.35, fire: 0.25, heart: 0.15, dawn: 0 }[amb] ?? 0.4; }
+  function resize() { cv.width = innerWidth; cv.height = innerHeight; }
+  addEventListener("resize", resize); resize();
+  (function loop() {
+    const want = Math.floor(260 * rainLevel);
+    while (drops.length < want) drops.push({ x: Math.random() * cv.width, y: Math.random() * cv.height, l: 8 + Math.random() * 18, v: 9 + Math.random() * 10 });
+    if (drops.length > want) drops.length = want;
+    cx.clearRect(0, 0, cv.width, cv.height); cx.strokeStyle = "rgba(170,185,210,0.35)"; cx.lineWidth = 1; cx.beginPath();
+    for (const d of drops) { cx.moveTo(d.x, d.y); cx.lineTo(d.x - 2, d.y + d.l); d.y += d.v; d.x -= 1; if (d.y > cv.height) { d.y = -20; d.x = Math.random() * (cv.width + 100); } }
+    cx.stroke(); requestAnimationFrame(loop);
+  })();
+
+  renderHome();
+  setRain("dark");
+  // tải lại trang giữa ván: tự vào lại phòng
+  (function autoRejoin() {
+    const code = (Q.get("room") || "").toUpperCase(); if (!code) return;
+    if (store.sget("kbs-hostroom") === code && store.get("kbs-host-" + code, null)) { resumeHost(code); return; }
+    const name = store.get("kbs-name", "");
+    if (store.sget("kbs-room") === code && name) startClient(code, name);
+  })();
+  window.__kbs = { ui, get engine() { return engine; } }; // để thử nghiệm
+})();
