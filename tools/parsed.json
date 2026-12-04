@@ -5,9 +5,9 @@
    "star": false,
    "loc": "Thư phòng",
    "title": "Thi thể",
-   "text": "Ông Thịnh nằm sấp trước két sắt mở hé, đầu hướng vào két. Vết thương sâu ở sau đầu, lệch về bên phải. Không có dấu vật lộn. Dưới gầm bàn có chiếc chặn giấy bằng đồng hình con nghê, nặng chừng 1,5 kg, đáy dính máu, có vẻ đã bị lau qua.",
+   "text": "Ông Thịnh nằm sấp trước két sắt mở hé, đầu hướng vào két. Vết thương sâu ở sau đầu, lệch về bên phải. Không có dấu vật lộn. Dưới gầm bàn có chiếc chặn giấy bằng đồng hình con nghê, nặng chừng 1,5 kg, đáy dính máu, có vẻ đã bị lau qua. Két sắt mở hé, bên trong còn một phong bì vàng và một phong bì nâu; ngăn trên có một vệt sạch bụi hình chữ nhật cỡ một phong bì, như vừa có thứ bị lấy đi.",
    "kind": "Then chốt",
-   "gm": "Bị đánh từ phía sau, vết bên phải: người ra tay thuận tay phải. Quân thuận tay trái."
+   "gm": "Bị đánh từ phía sau, vết bên phải: người ra tay thuận tay phải. Quân thuận tay trái. Thứ bị lấy khỏi két là phong bì xanh (chuyện năm 1986)."
   },
   {
    "id": "V1-02",
@@ -39,15 +39,6 @@
    "gm": "Có thuốc ngủ của Lan, nhưng ông Thịnh chỉ uống vài ngụm, không đủ ngủ say."
   },
   {
-   "id": "V1-05",
-   "star": false,
-   "loc": "Thư phòng",
-   "title": "Két sắt",
-   "text": "Két mở hé. Bên trong còn hai phong bì, một vàng một nâu. Ngăn trên có một vệt sạch bụi hình chữ nhật, cỡ một phong bì: thứ gì đó vừa bị lấy đi.",
-   "kind": "Hỗ trợ",
-   "gm": "Phong bì xanh (chuyện 1986) bị Hiền lấy."
-  },
-  {
    "id": "V1-06",
    "star": false,
    "loc": "Thư phòng",
@@ -55,15 +46,6 @@
    "text": "Tờ \"VIỆC SÁNG 25/12\": 9:00 Luật sư Phạm, ký di chúc mới, đưa luật sư phong bì vàng. 10:00 Nói với Quân chuyện mẹ nó năm 1986, bác sĩ Hiền phải có mặt. 11:00 Tư: chuyện cái bình. 14:00 Gọi Cầu Đất hỏi lô đất 20 ha, ai đã đến xem? Phong bì nâu: gửi luật sư mang về Sài Gòn.",
    "kind": "Động cơ",
    "gm": "Cho cả năm người một động cơ."
-  },
-  {
-   "id": "V1-07",
-   "star": false,
-   "loc": "Thư phòng",
-   "title": "Cửa sổ",
-   "text": "Cửa sổ cài chốt từ bên trong. Rèm hở một khe nhỏ. Bậu cửa và sàn dưới cửa sổ khô ráo.",
-   "kind": "Hỗ trợ",
-   "gm": "Không ai vào từ vườn. Người ngoài vườn chỉ có thể nhìn vào."
   },
   {
    "id": "V1-08",
@@ -88,27 +70,18 @@
    "star": false,
    "loc": "Vườn",
    "title": "Dấu giày",
-   "text": "Dưới cửa sổ thư phòng có dấu giày nam cỡ lớn in trên bùn đỏ, mũi giày quay vào cửa sổ, rồi đi tiếp về phía cửa sau bếp.",
+   "text": "Dưới cửa sổ thư phòng có dấu giày nam cỡ lớn in trên bùn đỏ, mũi giày quay vào cửa sổ, rồi đi tiếp về phía cửa sau bếp. Cửa sổ vẫn cài chốt từ bên trong, rèm hở một khe, bậu cửa khô ráo: người này chỉ đứng ngoài nhìn vào.",
    "kind": "Nhiễu",
-   "gm": "Của Quân, lúc nhìn trộm qua khe rèm."
+   "gm": "Của Quân, lúc nhìn trộm qua khe rèm. Cửa cài trong nên không ai vào thư phòng từ vườn."
   },
   {
    "id": "V1-11",
    "star": false,
    "loc": "Vườn",
    "title": "Cổng sau",
-   "text": "Ở cổng sau có một đầu lọc thuốc lá Jet và vết bánh xe máy mới trên đất ướt.",
+   "text": "Ở cổng sau có một đầu lọc thuốc lá Jet còn mới, đúng loại Quân hút cả tối ở phòng khách, và vết bánh xe máy lạ trên đất ướt, như vừa có người đi xe máy tới rồi quay về.",
    "kind": "Nhiễu",
-   "gm": "Quân gặp người đòi nợ."
-  },
-  {
-   "id": "V1-12",
-   "star": false,
-   "loc": "Phòng khách",
-   "title": "Bàn cờ và chai rượu",
-   "text": "Ván cờ tướng bỏ dở. Chai Johnnie Walker vơi quá nửa, chỉ một ly. Gạt tàn đầy đầu lọc thuốc Jet.",
-   "kind": "Hỗ trợ",
-   "gm": "Quân hút Jet, nối với V1-11."
+   "gm": "Quân ra cổng sau gặp người đòi nợ (Hai Sẹo). Nối với giấy nợ ở phòng Quân."
   },
   {
    "id": "V1-13",
@@ -122,11 +95,11 @@
   {
    "id": "V1-14",
    "star": false,
-   "loc": "Bếp",
-   "title": "Gói giấy trong sọt rác",
-   "text": "Một gói giấy nhỏ vo tròn, còn dính bột trắng. Giấy in tên nhà thuốc ở Đà Lạt và dòng \"Đơn của bà Hà Thu Lan\".",
+   "loc": "Phòng khách",
+   "title": "Gói giấy cạnh lò sưởi",
+   "text": "Trong sọt rác cạnh lò sưởi phòng khách có một gói giấy nhỏ vo tròn, còn dính bột trắng. Giấy in tên một nhà thuốc ở Đà Lạt và dòng \"Đơn của bà Hà Thu Lan\".",
    "kind": "Nhiễu",
-   "gm": "Lan bỏ thuốc ngủ."
+   "gm": "Lan bỏ thuốc ngủ vào trà gừng lúc 22:00 khi đi ngang phòng khách. Thuốc làm ông Thịnh buồn ngủ, không phải thứ giết ông."
   }
  ],
  "twist": [

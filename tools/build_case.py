@@ -161,7 +161,7 @@ case = dict(
       ["Giờ 23:15 là giả", "Quả lắc bị chèn giấy, đồng hồ không đổ (V1-02). Đồng hồ chạy đúng và đánh chuông mỗi giờ (V1-13), nhưng lúc 23:00 cả nhà ngồi ở phòng khách mà không ai nghe chuông. Vậy đồng hồ đã dừng trước 23:00."],
       ["Ai được lợi từ giờ giả", "Chỉ Lan và Hiền có chứng cớ ngoại phạm chắc chắn lúc 23:15. Hiền còn nói to giờ hai lần và là người tuyên bố giờ chết khớp với đồng hồ."],
       ["Giờ chết thật 22:37 đến 22:50", "22:37 ông Thịnh còn nói (lời Diệp). Khoảng 22:40 có người đứng sau lưng ông (lời Quân). Đèn dầu chưa thắp (V1-03), 22:55 khe cửa tối và không ai trả lời (lời Tư). Cốc trà còn ba phần tư (V1-04) nên ông không ngủ vì thuốc."],
-      ["Loại trừ", "Diệp và Tư ở cùng nhau trong bếp 22:38 đến 22:47. Quân ở ngoài vườn, cửa sổ cài trong (V1-07), và Quân thuận tay trái (V2-05) trong khi vết thương do người thuận tay phải (V1-01). Giọng đàn ông, áo sáng màu: loại Lan. Còn lại Hiền."],
+      ["Loại trừ", "Diệp và Tư ở cùng nhau trong bếp 22:38 đến 22:47. Quân ở ngoài vườn, cửa sổ cài trong (V1-10), và Quân thuận tay trái (V2-05) trong khi vết thương do người thuận tay phải (V1-01). Giọng đàn ông, áo sáng màu: loại Lan. Còn lại Hiền."],
       ["Xác nhận Hiền", "Cúc áo len màu kem trong tay nạn nhân (T-01, V2-09). Hiền đã thay áo. Vết máu trên cầu thang phụ (V1-09) và tiếng bước chân 22:25, 22:50 trước phòng Lan (V2-12). Sổ tay ghi hẹn '22h30 — H' (V2-01)."],
       ["Động cơ", "Tro phong bì xanh về chuyện bà Ngân 1986 trong lò sưởi phòng Hiền (V2-08). Ông Thịnh sắp chết vì ung thư và định nói hết vào 10:00 sáng mai (T-02, V1-06)."],
     ],
