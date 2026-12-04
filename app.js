@@ -37,9 +37,16 @@
   };
   let host = null, engine = null, client = null, hostTimer = null;
 
+  // ảnh minh họa: images/<vụ án>/<mã>.webp, danh sách ảnh đang có nằm trong manifest.json (thiếu ảnh thì giao diện vẫn chạy)
+  const IMG = { have: {} };
+  const img = (key) => (IMG.have[key] ? "images/" + CASE.id + "/" + key + ".webp?v=" + IMG.have[key] : null);
+  fetch("images/" + CASE.id + "/manifest.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : {})).then((m) => {
+    IMG.have = m || {}; renderHome(); if (ui.view) { lastContentKey = ""; render(); }
+  }).catch(() => {});
+
   // ================= TRANG CHỦ =================
   function renderHome() {
-    $("#caseCard").innerHTML =
+    $("#caseCard").innerHTML = (img("cover") ? '<div class="case-cover" style="background-image:url(' + img("cover") + ')"></div>' : "") +
       '<span class="tag">Vụ án mẫu</span><h2 style="margin-top:10px;font-size:28px">' + esc(CASE.title) + "</h2>" +
       '<p class="muted">' + esc(CASE.tagline) + "</p>" +
       '<div class="case-meta"><span class="tag">' + CASE.players + " người chơi</span><span class=tag>~" + CASE.minutes + ' phút</span><span class="tag">Độ khó: ' + esc(CASE.difficulty) + '</span><span class="tag">Bản cách</span></div>' +
@@ -233,6 +240,8 @@
   function avatar(charId, small) {
     const c = charOf(charId);
     const ini = c ? c.short.split(" ").pop()[0] : "?";
+    const pic = c && img("char-" + c.id);
+    if (pic) return '<span class="avatar pic" style="background-image:url(' + pic + ");border-color:" + c.color + (small ? ";width:28px;height:28px" : "") + '"></span>';
     return '<span class="avatar" style="background:' + (c ? c.color : "#555") + (small ? ";width:28px;height:28px;font-size:12px" : "") + '">' + esc(ini) + "</span>";
   }
   const isHostMe = () => ui.view && ui.view.hostPid === PID;
@@ -369,7 +378,7 @@
   function cardHtml(id, opts) {
     const c = cardOf(id); opts = opts || {};
     const rot = ((id.charCodeAt(id.length - 1) % 5) - 2) * 0.6;
-    let s = '<div class="card ' + (opts.secret ? "secret " : "") + (ui.newCards.has(id) ? "new" : "") + '" style="--rot:' + rot + 'deg"><span class="cid">' + esc(cardName(c.id)) + (c.star ? " ★" : "") + '</span><span class="cloc">' + esc(c.loc) + "</span><h4>" + esc(c.title) + "</h4><p>" + esc(c.text) + "</p>";
+    let s = '<div class="card ' + (opts.secret ? "secret " : "") + (ui.newCards.has(id) ? "new" : "") + '" style="--rot:' + rot + 'deg">' + (img(id) ? '<img class="cimg" src="' + img(id) + '" alt="" loading="lazy">' : "") + '<span class="cid">' + esc(cardName(c.id)) + (c.star ? " ★" : "") + '</span><span class="cloc">' + esc(c.loc) + "</span><h4>" + esc(c.title) + "</h4><p>" + esc(c.text) + "</p>";
     if (opts.by) s += '<div class="by">' + esc(opts.by) + "</div>";
     if (opts.gm) s += '<div class="gm"><b>' + esc(c.kind) + ".</b> " + esc(c.gm) + "</div>";
     if (opts.actions) s += '<div class="card-actions">' + opts.actions + "</div>";
@@ -438,7 +447,7 @@
   }
 
   function storyHtml(v, ph) {
-    let s = "<h2>" + esc(CASE.title) + "</h2>" + CASE.intro.map((p) => '<p style="font-family:var(--serif);font-size:16px;line-height:1.75">' + esc(p) + "</p>").join("");
+    let s = (img("cover") ? '<img class="story-img" src="' + img("cover") + '" alt="">' : "") + "<h2>" + esc(CASE.title) + "</h2>" + CASE.intro.map((p, i) => (i === 1 && img("dinner") ? '<img class="story-img" src="' + img("dinner") + '" alt="">' : i === 3 && img("study") ? '<img class="story-img" src="' + img("study") + '" alt="">' : "") + '<p style="font-family:var(--serif);font-size:16px;line-height:1.75">' + esc(p) + "</p>").join("");
     s += '<h3 style="margin-top:20px">Các nhân vật</h3><div class="char-grid">' + CASE.characters.map((c) => {
       const p = v.players.find((x) => x.charId === c.id);
       return '<div class="char"><div class="row">' + avatar(c.id) + "<h3>" + esc(c.name) + '</h3></div><div class="role">' + esc(c.age) + " tuổi · " + esc(c.role) + '</div><div class="look">Tối nay mặc: ' + esc(c.look) + "</div>" + (p ? '<div class="dim" style="font-size:13px">Người chơi: ' + esc(p.name) + "</div>" : "") + "</div>";
@@ -526,7 +535,7 @@
     return items;
   }
   function boardSig(v) {
-    return boardItems(v).map((it) => it.id + (it.secret ? "s" : "") + (it.pub ? (it.pub.holder || "") : "")).join(",") + "|" + v.players.map((p) => p.charId + p.name).join(",");
+    return boardItems(v).map((it) => it.id + (it.secret ? "s" : "") + (it.pub ? (it.pub.holder || "") : "")).join(",") + "|" + v.players.map((p) => p.charId + p.name).join(",") + "|" + Object.keys(IMG.have).length;
   }
   function boardHtml(v) {
     loadBoard(v.code);
@@ -544,13 +553,14 @@
       if (it.kind === "suspect") {
         const c = it.c, p = v.players.find((x) => x.charId === c.id);
         s += '<div class="bi suspect" data-bid="' + it.id + '" style="--rot:' + rot + 'deg"><i class="pin" style="--pin:#c9a45c"></i>' +
-          '<div class="photo" style="--c:' + c.color + '"><span>' + esc(c.short.split(" ").pop()[0]) + "</span></div>" +
+          (img("char-" + c.id) ? '<div class="photo pic" style="background-image:url(' + img("char-" + c.id) + ')"></div>' : '<div class="photo" style="--c:' + c.color + '"><span>' + esc(c.short.split(" ").pop()[0]) + "</span></div>") +
           '<div class="cap"><b>' + esc(c.short) + "</b><small>" + esc(c.role) + "</small>" + (p ? '<small class="who">' + esc(p.name) + (p.pid === PID ? " (bạn)" : "") + "</small>" : "") + "</div></div>";
       } else {
         const c = cardOf(it.card);
         const pinColor = it.secret ? "#3d6fb8" : it.pub.by === "gm" ? "#c9a45c" : ((charOf((playerByPid(it.pub.by) || {}).charId) || {}).color || "#b3242f");
         const isNew = ui.newCards.has(it.card);
         s += '<div class="bi note ' + (it.secret ? "secret " : "") + (isNew ? "new " : "") + (c.star ? "star" : "") + '" data-bid="' + it.id + '" style="--rot:' + rot + 'deg"><i class="pin" style="--pin:' + pinColor + '"></i>' +
+          (img(c.id) ? '<div class="nimg" style="background-image:url(' + img(c.id) + ')"></div>' : "") +
           '<div class="nh"><span class="cid">' + esc(cardName(c.id)) + (c.star ? " ★" : "") + '</span><span class="cloc">' + esc(c.loc) + "</span></div>" +
           "<h4>" + esc(c.title) + "</h4><p>" + esc(c.text) + "</p>" +
           (it.secret ? '<span class="stamp">Chỉ bạn thấy</span>' : '<span class="nb">' + esc(it.pub.by === "gm" ? "Quản trò" : labelPid(it.pub.by)) + "</span>") + "</div>";
@@ -568,17 +578,22 @@
     // vị trí mặc định: hàng nghi phạm ở trên, thẻ xếp lưới bên dưới
     const sus = board.items.filter((i) => i.kind === "suspect"), cards = board.items.filter((i) => i.kind === "card");
     const def = {};
+    // đặt bề rộng trước để đo chiều cao thật (thẻ có ảnh cao hơn)
+    el.querySelectorAll(".bi").forEach((n) => { n.style.width = (n.classList.contains("suspect") ? sw : cw) + "px"; });
+    let susH = 0, noteH = 0;
+    el.querySelectorAll(".bi.suspect").forEach((n) => (susH = Math.max(susH, n.offsetHeight)));
+    el.querySelectorAll(".bi.note").forEach((n) => (noteH = Math.max(noteH, n.offsetHeight)));
+    const sRow = Math.max(narrow ? 150 : 170, susH + 18), cRow = Math.max(narrow ? 200 : 215, noteH + 18);
     const sCols = Math.max(1, Math.min(sus.length, Math.floor((W - 20 + gap) / (sw + gap))));
     const sStep = (W - 20 - sw) / Math.max(1, sCols - 1);
-    sus.forEach((it, i) => { const r = Math.floor(i / sCols), k = i % sCols; def[it.id] = [(10 + k * sStep) / W, 14 + r * (narrow ? 150 : 170)]; });
-    const top0 = 14 + Math.ceil(sus.length / sCols) * (narrow ? 150 : 170) + 10;
+    sus.forEach((it, i) => { const r = Math.floor(i / sCols), k = i % sCols; def[it.id] = [(10 + k * sStep) / W, 14 + r * sRow]; });
+    const top0 = 14 + Math.ceil(sus.length / sCols) * sRow + 10;
     const cCols = Math.max(1, Math.floor((W - 20 + gap) / (cw + gap)));
     const cStep = cCols > 1 ? (W - 20 - cw) / (cCols - 1) : 0;
-    cards.forEach((it, i) => { const r = Math.floor(i / cCols), k = i % cCols; def[it.id] = [(10 + k * cStep) / W, top0 + r * (narrow ? 200 : 215) + ((k % 2) * 12)]; });
+    cards.forEach((it, i) => { const r = Math.floor(i / cCols), k = i % cCols; def[it.id] = [(10 + k * cStep) / W, top0 + r * cRow + ((k % 2) * 12)]; });
     let maxY = 300;
     el.querySelectorAll(".bi").forEach((n) => {
       const id = n.dataset.bid, p = board.data.pos[id] || def[id] || [0, 0];
-      n.style.width = (n.classList.contains("suspect") ? sw : cw) + "px";
       const x = Math.max(0, Math.min(W - n.offsetWidth, p[0] * W));
       n.style.left = x + "px"; n.style.top = p[1] + "px";
       maxY = Math.max(maxY, p[1] + n.offsetHeight);

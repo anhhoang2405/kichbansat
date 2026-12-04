@@ -305,3 +305,14 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: 0.01em
 @media (max-width: 560px) { .board { border-width: 6px; } }
 .mic-btn { font-size: 16px; min-width: 40px; }
 .mic-btn.live { background: linear-gradient(180deg, #2f5a33, #1f3d22); border-color: #6f9e6a; box-shadow: 0 0 12px rgba(111,158,106,0.6); }
+
+/* ---------- ảnh minh họa ---------- */
+.case-cover { margin: -22px -22px 16px; height: 190px; background-size: cover; background-position: center; position: relative; }
+.case-cover::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 40%, var(--panel) 100%); }
+.avatar.pic { background-size: cover; background-position: center 25%; border: 2px solid; box-shadow: none; }
+.card .cimg { display: block; width: calc(100% + 32px); margin: -14px -16px 10px; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px 6px 0 0; filter: sepia(0.15); }
+.overlay .card .cimg { aspect-ratio: auto; max-height: 46vh; }
+.bi.note .nimg { margin: -12px -11px 8px; aspect-ratio: 4 / 3; background-size: cover; background-position: center; filter: sepia(0.2) contrast(1.05); border-bottom: 1px solid rgba(0,0,0,0.15); }
+.bi.suspect .photo.pic { background-size: cover; background-position: center 25%; filter: sepia(0.25) contrast(1.05); }
+.bi.suspect .photo.pic::after { display: none; }
+.story-img { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: 8px; margin: 6px 0 16px; box-shadow: 0 8px 26px rgba(0,0,0,0.5); filter: sepia(0.1); }
