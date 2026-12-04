@@ -1,6 +1,6 @@
 // Âm thanh tổng hợp bằng Web Audio (không cần file âm thanh) + giọng đọc dẫn truyện.
 (function () {
-  let ctx = null, master, sfxBus, ambBus, voiceBus, noiseBuf;
+  let ctx = null, master, sfxBus, ambBus, voiceBus, noiseBuf, rainBuf;
   function impulse(sec, decay) {
     const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
@@ -23,13 +23,14 @@
     return loadBuf(id).then((buf) => new Promise((resolve) => {
       if (curSrc) try { curSrc.stop(); } catch (e) {}
       const s = ctx.createBufferSource(); s.buffer = buf; s.connect(voiceBus); curSrc = s;
-      ambBus.gain.setTargetAtTime(0.18, now(), 0.3); // hạ âm nền khi có lời
-      s.onended = () => { if (curSrc === s) { curSrc = null; ambBus.gain.setTargetAtTime(0.55, now(), 0.8); } resolve(); };
+      ambBus.gain.setTargetAtTime(ambLevel() * 0.33, now(), 0.3); // hạ âm nền khi có lời
+      s.onended = () => { if (curSrc === s) { curSrc = null; ambBus.gain.setTargetAtTime(ambLevel(), now(), 0.8); } resolve(); };
       s.start();
     }));
   }
   const amb = { name: null, nodes: [], timers: [] };
-  const settings = { volume: 0.8, voice: true, rate: 0.92 };
+  const settings = { volume: 0.8, voice: true, rate: 0.92, amb: 0.6 };
+  const ambLevel = () => 0.55 * settings.amb;
   try { Object.assign(settings, JSON.parse(localStorage.getItem("kbs-audio") || "{}")); } catch (e) {}
 
   function save() { try { localStorage.setItem("kbs-audio", JSON.stringify(settings)); } catch (e) {} }
@@ -43,7 +44,7 @@
     const comp = ctx.createDynamicsCompressor();
     master.connect(comp); comp.connect(ctx.destination);
     sfxBus = ctx.createGain(); sfxBus.connect(master);
-    ambBus = ctx.createGain(); ambBus.gain.value = 0.55; ambBus.connect(master);
+    ambBus = ctx.createGain(); ambBus.gain.value = ambLevel(); ambBus.connect(master);
     // giọng thu sẵn: thêm chút vang phòng gỗ cũ cho có không khí
     voiceBus = ctx.createGain(); voiceBus.gain.value = 1.15;
     const warm = ctx.createBiquadFilter(); warm.type = "lowshelf"; warm.frequency.value = 220; warm.gain.value = 3;
@@ -54,6 +55,19 @@
     const d = noiseBuf.getChannelData(0);
     let b = 0;
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b = 0.98 * b + 0.02 * w; d[i] = w * 0.6 + b * 2.5; }
+    // tiếng mưa nền: nhiễu hồng stereo dài 9 giây (2 kênh khác nhau) nên nghe rộng, mềm và không lộ chỗ lặp
+    rainBuf = ctx.createBuffer(2, ctx.sampleRate * 9, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const x = rainBuf.getChannelData(c); let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < x.length; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + w * 0.0555179; b1 = 0.99332 * b1 + w * 0.0750759; b2 = 0.969 * b2 + w * 0.153852;
+        b3 = 0.8665 * b3 + w * 0.3104856; b4 = 0.55 * b4 + w * 0.5329522; b5 = -0.7616 * b5 - w * 0.016898;
+        x[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.11; b6 = w * 0.115926;
+      }
+      const f = ctx.sampleRate; // nối mượt đầu cuối để vòng lặp không bị "tách"
+      for (let i = 0; i < f * 0.05; i++) { const k = i / (f * 0.05); x[i] = x[i] * k + x[x.length - Math.floor(f * 0.05) + i] * (1 - k); }
+    }
   }
 
   const now = () => ctx.currentTime;
@@ -202,20 +216,41 @@
     const lfo = ctx.createOscillator(), lg = gain(90); lfo.frequency.value = 0.07; lfo.connect(lg); lg.connect(lp.frequency); lfo.start(); amb.nodes.push(lfo);
   }
   function rain(vol) {
-    const g = gain(0); g.connect(ambBus); g.gain.setTargetAtTime(vol, now(), 2); amb.nodes.push(g);
-    const hp = filt("highpass", 800), lp = filt("lowpass", 7000); hp.connect(lp); lp.connect(g);
-    const n = noise(hp, true); n.start(); amb.nodes.push(n);
-    const wg = gain(0); wg.connect(ambBus); wg.gain.setTargetAtTime(vol * 0.8, now(), 3); amb.nodes.push(wg);
-    const wbp = filt("bandpass", 350, 2); wbp.connect(wg); const wn = noise(wbp, true); wn.start(); amb.nodes.push(wn);
-    const lfo = ctx.createOscillator(), lg = gain(200); lfo.frequency.value = 0.11; lfo.connect(lg); lg.connect(wbp.frequency); lfo.start(); amb.nodes.push(lfo);
+    // mưa nghe từ trong nhà: nhiễu hồng stereo, lọc rất nghẹt (dưới 900 Hz) nên êm, không xì xì như radio hỏng
+    const g = gain(0); g.connect(ambBus); g.gain.setTargetAtTime(vol * 1.4, now(), 3); amb.nodes.push(g);
+    const hp = filt("highpass", 120), lp = filt("lowpass", 900, 0.4), lp2 = filt("lowpass", 1400, 0.4);
+    hp.connect(lp); lp.connect(lp2); lp2.connect(g);
+    const s = ctx.createBufferSource(); s.buffer = rainBuf; s.loop = true; s.connect(hp); s.start(); amb.nodes.push(s);
+    // gió hú xa, trầm, lên xuống rất chậm
+    const wg = gain(0); wg.connect(ambBus); wg.gain.setTargetAtTime(vol * 0.5, now(), 4); amb.nodes.push(wg);
+    const wbp = filt("bandpass", 220, 3); wbp.connect(wg); const wn = ctx.createBufferSource(); wn.buffer = rainBuf; wn.loop = true; wn.playbackRate.value = 0.7; wn.connect(wbp); wn.start(); amb.nodes.push(wn);
+    const lfo = ctx.createOscillator(), lg = gain(90); lfo.frequency.value = 0.05; lfo.connect(lg); lg.connect(wbp.frequency); lfo.start(); amb.nodes.push(lfo);
+  }
+  // lớp rợn người: hợp âm nghịch tai rất khẽ, phồng lên rồi tắt; thỉnh thoảng tiếng gỗ cót két ở xa
+  function eerie(vol) {
+    const g = gain(0); g.connect(ambBus); amb.nodes.push(g);
+    const lp = filt("lowpass", 700); lp.connect(g);
+    [98, 103.8, 146.8, 155.6].forEach((f, i) => { const o = ctx.createOscillator(); o.type = i % 2 ? "triangle" : "sine"; o.frequency.value = f; o.detune.value = Math.random() * 8 - 4; o.connect(lp); o.start(); amb.nodes.push(o); });
+    const swell = () => { if (!ctx) return; const t = now(); g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(vol, t, 4); g.gain.setTargetAtTime(vol * 0.15, t + 9, 5); };
+    swell(); amb.timers.push(setInterval(swell, 20000));
+    amb.timers.push(setInterval(() => { if (Math.random() < 0.45) creak(vol * 2.2); }, 13000));
+  }
+  function creak(vol) {
+    if (!ctx) return;
+    const t = now(), o = ctx.createOscillator(), bp = filt("bandpass", 600, 4), cg = gain(0), pan = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    o.type = "sawtooth"; const f0 = 70 + Math.random() * 50; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f0 * (0.6 + Math.random() * 0.3), t + 1.4);
+    const am = ctx.createOscillator(), ag = gain(0.5); am.frequency.value = 18 + Math.random() * 14; am.connect(ag); ag.connect(cg.gain);
+    o.connect(bp); bp.connect(cg); if (pan) { pan.pan.value = Math.random() * 1.6 - 0.8; cg.connect(pan); pan.connect(ambBus); } else cg.connect(ambBus);
+    cg.gain.setValueAtTime(0, t); cg.gain.linearRampToValueAtTime(vol, t + 0.3); cg.gain.linearRampToValueAtTime(vol * 0.6, t + 1.1); cg.gain.linearRampToValueAtTime(0, t + 1.6);
+    o.start(t); am.start(t); o.stop(t + 1.7); am.stop(t + 1.7);
   }
   function setAmbience(name) {
     if (!ctx || amb.name === name) return;
     stopAmbience(); amb.name = name;
     if (name === "storm") {
-      rain(0.35); drone(0.12);
+      rain(0.3); drone(0.12); eerie(0.05);
       amb.timers.push(setInterval(() => { if (Math.random() < 0.35) { SFX.thunder(); window.dispatchEvent(new CustomEvent("kbs-vfx", { detail: "lightning" })); } }, 22000));
-    } else if (name === "dark") { rain(0.25); drone(0.2); }
+    } else if (name === "dark") { rain(0.2); drone(0.2); eerie(0.07); }
     else if (name === "clock") {
       rain(0.12); drone(0.08);
       let tk = 0; amb.timers.push(setInterval(() => click(tk++ % 2 ? 1500 : 1900, 0.12), 1000));
@@ -289,7 +324,7 @@
   function stopSpeech() {
     speakingToken++;
     try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) {}
-    if (curSrc) { try { curSrc.stop(); } catch (e) {} curSrc = null; if (ctx) ambBus.gain.setTargetAtTime(0.55, now(), 0.8); }
+    if (curSrc) { try { curSrc.stop(); } catch (e) {} curSrc = null; if (ctx) ambBus.gain.setTargetAtTime(ambLevel(), now(), 0.8); }
     try { claudeTts && claudeTts.stop(); } catch (e) {}
   }
 
@@ -315,6 +350,7 @@
     setVolume(v) { settings.volume = v; if (master) master.gain.value = v; save(); },
     setVoice(on) { settings.voice = on; if (!on) stopSpeech(); save(); },
     setRate(r) { settings.rate = r; save(); },
+    setAmb(v) { settings.amb = v; if (ambBus && !curSrc) ambBus.gain.setTargetAtTime(ambLevel(), now(), 0.2); save(); },
     hasVietnameseVoice() { return !!(Object.keys(manifest).length || claudeTts || viVoice || pickVoice()); },
   };
 })();

@@ -771,11 +771,12 @@
   // âm thanh
   $("#soundBtn").onclick = () => {
     const p = $("#audioPop"); p.hidden = !p.hidden;
-    $("#volIn").value = KbsAudio.settings.volume; $("#voiceIn").checked = KbsAudio.settings.voice; $("#rateIn").value = KbsAudio.settings.rate;
+    $("#volIn").value = KbsAudio.settings.volume; $("#voiceIn").checked = KbsAudio.settings.voice; $("#rateIn").value = KbsAudio.settings.rate; $("#ambIn").value = KbsAudio.settings.amb;
     $("#voiceInfo").textContent = KbsAudio.voiceInfo() || "Chưa có giọng tiếng Việt trên trình duyệt này: lời dẫn hiện thành phụ đề. Dùng Microsoft Edge để có giọng đọc tự nhiên.";
   };
   $("#volIn").oninput = (e) => KbsAudio.setVolume(Number(e.target.value));
   $("#voiceIn").onchange = (e) => KbsAudio.setVoice(e.target.checked);
+  $("#ambIn").oninput = (e) => KbsAudio.setAmb(Number(e.target.value));
   $("#rateIn").oninput = (e) => KbsAudio.setRate(Number(e.target.value));
   $("#replayBtn").onclick = () => { if (ui.lastNarrKey || ui.view) playNarration(ui.lastNarrKey || CASE.phases[Math.max(0, ui.view.phase)].narrate); };
   document.addEventListener("click", () => KbsAudio.init(), { once: false, capture: true });
