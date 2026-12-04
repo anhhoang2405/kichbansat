@@ -150,7 +150,14 @@
       case "pause": if (isHost) engine.pause(!!msg.on); break;
       case "add": if (isHost) engine.addTime(5); break;
       case "next": if (isHost) engine.next(); break;
-      case "kick": if (isHost && msg.pid !== pid && engine.s.phase < 0) { delete engine.s.players[msg.pid]; engine.s.order = engine.s.order.filter((x) => x !== msg.pid); } break;
+      case "kick": if (isHost && msg.pid !== pid && engine.s.phase < 0 && engine.s.players[msg.pid]) {
+        const nm = engine.s.players[msg.pid].name;
+        delete engine.s.players[msg.pid]; engine.s.order = engine.s.order.filter((x) => x !== msg.pid);
+        (engine.s.banned = engine.s.banned || {})[msg.pid] = 1; // không cho vào lại bằng máy đó
+        host.reject(host.conns ? host.conns[msg.pid] || { pid: msg.pid } : { pid: msg.pid }, "Chủ phòng đã mời bạn ra khỏi phòng này.");
+        engine.log(nm + " đã bị mời ra khỏi phòng.");
+      } break;
+      case "lock": if (isHost) { engine.s.locked = !!msg.on; engine.log(msg.on ? "Chủ phòng đã khóa phòng: không nhận thêm người." : "Chủ phòng đã mở lại phòng."); } break;
       default: return;
     }
     hostSync();
@@ -371,7 +378,9 @@
         '<div class="actions"><button class="btn small" data-act="shuffle">Chia vai ngẫu nhiên</button>' +
         '<label class="row" style="gap:6px;font-size:13px">Nhịp chơi <select id="paceSel" class="input" style="width:auto;padding:5px">' +
         '<option value="1">Chuẩn (~150 phút)</option><option value="0.6">Nhanh (~90 phút)</option><option value="0.4">Rất nhanh (~60 phút)</option>' + (DEV ? '<option value="0.03">Thử máy (~5 phút)</option>' : "") + "</select></label>" +
-        '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="allowMissing" ' + (v.allowMissing ? "checked" : "") + "> Cho phép chơi thiếu người (thử nghiệm)</label></div>" +
+        '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="allowMissing" ' + (v.allowMissing ? "checked" : "") + "> Cho phép chơi thiếu người (thử nghiệm)</label>" +
+        '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="lock" ' + (v.locked ? "checked" : "") + "> 🔒 Khóa phòng (đủ người rồi thì khóa, người lạ có mã cũng không vào được)</label></div>" +
+        '<p class="dim" style="font-size:12px">Bấm ✕ cạnh tên ở danh sách người chơi để mời ai đó ra khỏi phòng.</p>' +
         '<div class="actions" style="margin-top:12px"><button class="btn primary" data-act="start" ' + (chk.ok ? "" : "disabled") + ">Bắt đầu ván chơi</button><span class='muted' style='font-size:13px'>" + esc(chk.ok ? "Mọi thứ đã sẵn sàng." : chk.why || "") + "</span></div>" +
         '<p class="dim" style="font-size:12px;margin-bottom:0">Máy của bạn là quản trò: đừng đóng tab trong lúc chơi. Nếu lỡ tải lại trang, bấm "Tiếp tục làm chủ phòng" ở trang chủ.</p></div>';
     } else s += '<p class="muted" style="margin-top:18px">Chờ chủ phòng bắt đầu ván chơi…</p>';
@@ -751,6 +760,7 @@
     if (a === "pick") send({ t: "pick", charId: b.dataset.id || null });
     else if (a === "shuffle") send({ t: "shuffle" });
     else if (a === "allowMissing") send({ t: "allowMissing", on: b.checked });
+    else if (a === "lock") send({ t: "lock", on: b.checked });
     else if (a === "start") { const p = $("#paceSel"); send({ t: "start", pace: p ? p.value : 1 }); }
     else if (a === "ready") send({ t: "ready", on: !(playerByPid(PID) || {}).ready });
     else if (a === "search") send({ t: "search", loc: b.dataset.loc });

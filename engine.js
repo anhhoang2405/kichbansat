@@ -51,7 +51,9 @@
   E.join = function (pid, name) {
     const s = this.s; name = String(name || "Khách").slice(0, 24).trim() || "Khách";
     if (s.players[pid]) { s.players[pid].online = true; s.players[pid].voice = false; s.players[pid].name = name; return { ok: true }; }
+    if (s.banned && s.banned[pid]) return { ok: false, err: "Chủ phòng đã mời bạn ra khỏi phòng này." };
     if (s.phase >= 0) return { ok: false, err: "Ván đã bắt đầu, không thể vào thêm người mới." };
+    if (s.locked) return { ok: false, err: "Chủ phòng đã khóa phòng, không nhận thêm người." };
     if (s.order.length >= this.c.players + 3) return { ok: false, err: "Phòng đã đầy." };
     s.players[pid] = { pid, name, charId: null, online: true, ready: false };
     s.order.push(pid);
@@ -339,7 +341,7 @@
       myVote: s.votes[pid] || null,
       results: final ? s.results : null,
       canStart: s.phase < 0 ? this.canStart() : null,
-      allowMissing: s.allowMissing,
+      allowMissing: s.allowMissing, locked: !!s.locked,
     };
   };
 
