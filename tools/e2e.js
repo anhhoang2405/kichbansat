@@ -66,7 +66,7 @@ const BASE = "http://127.0.0.1:8080/index.html?signal=127.0.0.1:9000&dev=1";
   }
   await host.screenshot({ path: SHOTS + "07-search.png" });
   await players[3].click("#tabs [data-tab=clues]"); await players[3].waitForTimeout(300);
-  const rv = await players[3].$("[data-act=reveal]"); if (rv) await rv.click();
+  const rv = await players[3].$("[data-act=reveal]"); if (rv) { await rv.click(); await players[3].click("[data-yes]"); }
   await players[3].waitForTimeout(600);
   await players[3].screenshot({ path: SHOTS + "08-clues.png" });
   await ready(); await ready(); console.log("phase", await phase(host));
@@ -85,7 +85,7 @@ const BASE = "http://127.0.0.1:8080/index.html?signal=127.0.0.1:9000&dev=1";
     await p.click(`[data-act=ballot][data-q=culprit][data-v=${i < 3 ? "NV3" : "NV1"}]`);
     await p.click(`[data-act=ballot][data-q=time][data-v=${i < 2 ? "before" : "after"}]`);
     await p.click(`[data-act=ballot][data-q=motive][data-v=m1986]`);
-    await p.click("[data-act=submitVote]"); await p.waitForTimeout(300);
+    await p.click("[data-act=submitVote]"); await p.click("[data-yes]"); await p.waitForTimeout(300);
   }
   await host.waitForTimeout(1500); console.log("phase", await phase(host));
   await host.screenshot({ path: SHOTS + "10-result.png", fullPage: true });

@@ -313,7 +313,7 @@
     });
     const myCards = Object.keys(s.holders).filter((id) => s.holders[id] === pid);
     const pub = Object.keys(s.public).map((id) => ({ id, by: s.public[id].by, holder: s.holders[id] || null }));
-    const chat = s.chat.filter((m) => !m.to || m.to === pid || m.from === pid || m.toAlso === pid).slice(-150);
+    const chat = s.chat.filter((m) => !m.to || m.to === pid || m.from === pid || m.toAlso === pid).slice(-80);
     let spotlight = null;
     if (s.spotlight && !s.spotlight.done) {
       const sp = s.spotlight;

@@ -207,14 +207,14 @@
     $("#home").hidden = true; $("#room").hidden = false;
     $("#caseTitleSmall").textContent = CASE.title;
     $("#codePill").textContent = code;
-    const url = new URL(location.href); url.searchParams.set("room", code);
-    history.replaceState(null, "", url.toString());
-    $("#codePill").onclick = () => copyText(inviteLink(), "Đã chép đường link mời. Gửi cho bạn bè nhé.");
+    if (KbsNet.mode !== "room") { const url = new URL(location.href); url.searchParams.set("room", code); history.replaceState(null, "", url.toString()); }
+    else store.set("kbs-lastroom", code);
+    $("#codePill").onclick = () => copyText(inviteLink(), KbsNet.mode === "room" ? "Đã chép mã phòng. Gửi bạn bè cùng đường link trang này." : "Đã chép đường link mời. Gửi cho bạn bè nhé.");
     KbsAudio.setAmbience("storm"); setRain("storm");
   }
-  function inviteLink() { const u = new URL(location.href); u.searchParams.set("room", ui.view ? ui.view.code : $("#codePill").textContent); return u.toString(); }
+  function inviteLink() { if (KbsNet.mode === "room") return ui.view ? ui.view.code : $("#codePill").textContent; const u = new URL(location.href); u.searchParams.set("room", ui.view ? ui.view.code : $("#codePill").textContent); return u.toString(); }
   function copyText(t, msg) {
-    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(msg), () => { prompt("Chép đường link này:", t); });
+    (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(() => toast(msg), () => toast(t));
   }
   function setStatus(s) { const d = $("#netDot"); d.className = "net-dot " + (s === "online" ? "online" : s === "bad" ? "bad" : ""); d.title = s === "online" ? "Đã kết nối" : s === "bad" ? "Mất kết nối" : "Đang kết nối"; }
 
@@ -486,7 +486,7 @@
   const fmt = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 
   // ================= HÀNH ĐỘNG =================
-  document.addEventListener("click", (e) => {
+  document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-act]"); if (!b || b.tagName === "SELECT") return;
     const a = b.dataset.act;
     if (a === "pick") send({ t: "pick", charId: b.dataset.id || null });
@@ -495,28 +495,28 @@
     else if (a === "start") { const p = $("#paceSel"); send({ t: "start", pace: p ? p.value : 1 }); }
     else if (a === "ready") send({ t: "ready", on: !(playerByPid(PID) || {}).ready });
     else if (a === "search") send({ t: "search", loc: b.dataset.loc });
-    else if (a === "reveal") { if (confirm("Công khai thẻ " + b.dataset.id + " cho cả bàn? Không thể rút lại.")) send({ t: "reveal", id: b.dataset.id }); }
+    else if (a === "reveal") { if (await ask("Công khai thẻ " + b.dataset.id + " cho cả bàn? Không thể rút lại.")) send({ t: "reveal", id: b.dataset.id }); }
     else if (a === "hint") send({ t: "hint" });
     else if (a === "done") send({ t: "done" });
     else if (a === "kick") send({ t: "kick", pid: b.dataset.pid });
     else if (a === "ballot") { ui.ballot[b.dataset.q] = b.dataset.v; lastContentKey = ""; render(); }
-    else if (a === "submitVote") { if (confirm("Nộp phiếu? Sau khi nộp không sửa được.")) { send({ t: "vote", ballot: ui.ballot }); lastContentKey = ""; } }
+    else if (a === "submitVote") { if (await ask("Nộp phiếu? Sau khi nộp không sửa được.")) { send({ t: "vote", ballot: ui.ballot }); lastContentKey = ""; } }
     else if (a === "readScript") { const c = charOf(me().charId); if (c) readLong(c.story); }
     else if (a === "stopRead") { KbsAudio.stopSpeech(); subtitle(null); }
     else if (a === "epilogue") playEpilogue();
-    else if (a === "newGame") { if (confirm("Mở phòng mới? Ván hiện tại sẽ kết thúc.")) { store.del("kbs-host-" + ui.view.code); store.del("kbs-host-last"); location.href = location.pathname + (Q.get("signal") ? "?signal=" + Q.get("signal") : ""); } }
+    else if (a === "newGame") { if (await ask("Mở phòng mới? Ván hiện tại sẽ kết thúc.")) { store.del("kbs-host-" + ui.view.code); store.del("kbs-host-last"); try { sessionStorage.clear(); } catch (x) {} location.href = location.pathname + (Q.get("signal") ? "?signal=" + Q.get("signal") + "&dev=1" : ""); } }
   });
-  document.addEventListener("change", (e) => {
+  document.addEventListener("change", async (e) => {
     const s = e.target.closest("select[data-act=give]"); if (!s || !s.value) return;
     const to = playerByPid(s.value);
-    if (confirm("Đưa thẻ " + s.dataset.id + " cho " + (to && to.charId ? charOf(to.charId).short : "người này") + "?")) send({ t: "give", id: s.dataset.id, to: s.value });
-    s.value = "";
+    const id = s.dataset.id, toPid = s.value; s.value = "";
+    if (await ask("Đưa thẻ " + id + " cho " + (to && to.charId ? charOf(to.charId).short : "người này") + "?")) send({ t: "give", id, to: toPid });
   });
   function readLong(paras) { KbsAudio.narrate(paras.map((p) => ({ say: p })), (l) => subtitle(l ? l.say : null)); }
 
   $("#pauseBtn").onclick = () => send({ t: "pause", on: !ui.view.paused });
   $("#addBtn").onclick = () => send({ t: "add" });
-  $("#nextBtn").onclick = () => { if (confirm("Chuyển ngay sang vòng sau?")) send({ t: "next" }); };
+  $("#nextBtn").onclick = async () => { if (await ask("Chuyển ngay sang vòng sau?")) send({ t: "next" }); };
 
   // âm thanh
   $("#soundBtn").onclick = () => {
@@ -549,6 +549,19 @@
   });
   document.addEventListener("pointermove", (e) => { document.body.style.setProperty("--mx", e.clientX + "px"); document.body.style.setProperty("--my", e.clientY + "px"); });
 
+  // hộp xác nhận trong trang (Artifact chặn confirm của trình duyệt)
+  function ask(text) {
+    return new Promise((resolve) => {
+      const o = document.createElement("div"); o.className = "overlay";
+      o.innerHTML = '<div class="panel" style="padding:22px;max-width:420px;text-align:center"><p style="font-size:16px;margin-top:0">' + esc(text) + '</p><div class="actions" style="justify-content:center"><button class="btn" data-no>Thôi</button><button class="btn primary" data-yes>Đồng ý</button></div></div>';
+      document.body.appendChild(o);
+      const done = (v) => { o.remove(); resolve(v); };
+      o.querySelector("[data-yes]").onclick = (ev) => { ev.stopPropagation(); done(true); };
+      o.querySelector("[data-no]").onclick = (ev) => { ev.stopPropagation(); done(false); };
+      o.onclick = (ev) => { if (ev.target === o) done(false); };
+    });
+  }
+
   function showFound(id, given) {
     const o = $("#overlay");
     o.innerHTML = '<div><div class="found-title">' + (given ? "Bạn được đưa một thẻ" : "Bạn tìm thấy…") + "</div>" + cardHtml(id, { secret: true, by: "Thẻ đang nằm trong tay bạn. Xem ở mục Manh mối." }) + '<div style="text-align:center;margin-top:14px"><button class="btn gold" id="closeFound">Cất vào túi</button></div></div>';
@@ -574,7 +587,7 @@
   setRain("dark");
   // tải lại trang giữa ván: tự vào lại phòng
   (function autoRejoin() {
-    const code = (Q.get("room") || "").toUpperCase(); if (!code) return;
+    const code = (Q.get("room") || (KbsNet.mode === "room" ? store.sget("kbs-hostroom") || store.sget("kbs-room") : "") || "").toUpperCase(); if (!code) return;
     if (store.sget("kbs-hostroom") === code && store.get("kbs-host-" + code, null)) { resumeHost(code); return; }
     const name = store.get("kbs-name", "");
     if (store.sget("kbs-room") === code && name) startClient(code, name);
