@@ -398,7 +398,7 @@
     }
     const mine = me().charId;
     const chk = v.canStart || { ok: false };
-    let s = "<h2>Chọn nhân vật</h2><p class='muted'>Vụ án cần " + CASE.players + " người. Gửi mã <b style='color:var(--gold);letter-spacing:.15em'>" + esc(v.code) + "</b> hoặc bấm vào mã phòng phía trên để chép đường link mời.</p>";
+    let s = "<h2>Chọn nhân vật</h2><p class='muted'>Vụ án cần " + CASE.players + " người, phòng chứa tối đa " + (CASE.roomMax || 6) + " người (tính cả người xem). Gửi mã <b style='color:var(--gold);letter-spacing:.15em'>" + esc(v.code) + "</b> hoặc bấm vào mã phòng phía trên để chép đường link mời.</p>";
     s += '<div class="char-grid">' + CASE.characters.map((c) => {
       const holder = v.players.find((p) => p.charId === c.id);
       const isMine = mine === c.id;

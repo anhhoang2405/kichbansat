@@ -55,7 +55,7 @@
     if (s.banned && s.banned[pid]) return { ok: false, err: "Chủ phòng đã mời bạn ra khỏi phòng này." };
     if (s.phase >= 0) return { ok: false, err: "Ván đã bắt đầu, không thể vào thêm người mới." };
     if (s.locked) return { ok: false, err: "Chủ phòng đã khóa phòng, không nhận thêm người." };
-    if (s.order.length >= this.c.players + 3) return { ok: false, err: "Phòng đã đầy." };
+    if (this.roomCount() >= this.roomMax()) return { ok: false, err: "Phòng đã đầy (tối đa " + this.roomMax() + " người)." };
     s.players[pid] = { pid, name, charId: null, online: true, ready: false };
     s.order.push(pid);
     this.log(name + " đã vào phòng.");
@@ -78,13 +78,15 @@
   };
   E.makePlayer = function (pid) {
     const s = this.s, w = s.watchers && s.watchers[pid]; if (s.phase >= 0 || !w || w.secret) return { ok: false };
-    if (s.order.length >= this.c.players + 3) return { ok: false, err: "Phòng đã đầy." };
     delete s.watchers[pid];
     s.players[pid] = { pid, name: w.name, charId: null, online: w.online, ready: false }; s.order.push(pid);
     this.log(pid === s.hostPid ? "Chủ phòng " + w.name + " vào chơi." : w.name + " được chủ phòng cho vào chơi.");
     return { ok: true };
   };
   E.watcherIds = function () { return Object.keys(this.s.watchers || {}); };
+  // sức chứa phòng: người chơi + người xem do chủ phòng chọn (link xem riêng không tính)
+  E.roomMax = function () { return this.c.roomMax || 6; };
+  E.roomCount = function () { return this.s.order.length + Object.values(this.s.watchers || {}).filter((w) => !w.secret).length; };
   E.setOnline = function (pid, on) { if (this.isWatcher(pid)) { this.s.watchers[pid].online = on; return; } const p = this.s.players[pid]; if (p) { p.online = on; if (!on) p.voice = false; } };
   // gọi thoại: chỉ ghi ai đang ở trong kênh thoại, âm thanh đi thẳng giữa các máy
   E.setVoice = function (pid, on, muted) { const p = this.s.players[pid]; if (p) { p.voice = !!on; p.muted = !!muted; } };
