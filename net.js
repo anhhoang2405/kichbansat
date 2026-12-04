@@ -12,6 +12,8 @@
           { urls: "stun:stun.l.google.com:19302" },
           { urls: "stun:stun1.l.google.com:19302" },
           { urls: "stun:stun.cloudflare.com:3478" },
+          // trạm chuyển tiếp miễn phí, chỉ dùng khi hai máy không nối thẳng được (vd. 4G)
+          { urls: ["turn:openrelay.metered.ca:80", "turn:openrelay.metered.ca:443", "turn:openrelay.metered.ca:443?transport=tcp"], username: "openrelayproject", credential: "openrelayproject" },
         ],
       },
     };
@@ -62,6 +64,7 @@
           self.h.onHello(pid, msg.name, conn);
           return;
         }
+        if (msg.t === "ping") { try { conn.send({ t: "pong" }); } catch (e) {} return; }
         if (pid && self.conns[pid] === conn) self.h.onMessage(pid, msg);
       });
       conn.on("close", () => { if (pid && self.conns[pid] === conn) { delete self.conns[pid]; self.h.onLeave(pid); } });
@@ -77,6 +80,14 @@
   // ---------- Người chơi ----------
   function Client(code, pid, name, handlers) {
     this.code = code; this.pid = pid; this.name = name; this.h = handlers; this.closed = false; this.retry = 0;
+    this.outbox = []; this.lastSeen = Date.now();
+    const self = this;
+    // kiểm tra mạch: 5 giây hỏi một lần, 15 giây không thấy chủ phòng trả lời thì nối lại
+    this.beat = setInterval(() => {
+      const c = self.conn; if (self.closed || !c || !c.open) return;
+      try { c.send({ t: "ping" }); } catch (e) {}
+      if (Date.now() - self.lastSeen > 15000) { self.lastSeen = Date.now(); try { c.close(); } catch (e) {} self.h.onStatus("lost"); self.scheduleRetry(); }
+    }, 5000);
     this.start();
   }
   Client.prototype.start = function () {
@@ -98,9 +109,12 @@
     conn.on("open", () => {
       clearTimeout(timer); self.retry = 0;
       conn.send({ t: "hello", pid: self.pid, name: self.name });
+      self.lastSeen = Date.now();
+      // gửi nốt những gì bấm lúc đang mất kết nối
+      const q = self.outbox.splice(0); q.forEach((m) => { try { conn.send(m); } catch (e) {} });
       self.h.onStatus("online");
     });
-    conn.on("data", (msg) => self.h.onMessage(msg));
+    conn.on("data", (msg) => { self.lastSeen = Date.now(); if (msg && msg.t === "pong") return; self.h.onMessage(msg); });
     conn.on("close", () => { clearTimeout(timer); if (!self.closed) { self.h.onStatus("lost"); self.scheduleRetry(); } });
     conn.on("error", () => {});
   };
@@ -114,8 +128,12 @@
       else self.connect();
     }, wait);
   };
-  Client.prototype.send = function (msg) { if (this.conn && this.conn.open) { this.conn.send(msg); return true; } return false; };
-  Client.prototype.close = function () { this.closed = true; try { this.peer.destroy(); } catch (e) {} };
+  Client.prototype.send = function (msg) {
+    if (this.conn && this.conn.open) { try { this.conn.send(msg); return true; } catch (e) {} }
+    if (msg.t !== "voice") { this.outbox.push(msg); if (this.outbox.length > 30) this.outbox.shift(); }
+    return false;
+  };
+  Client.prototype.close = function () { this.closed = true; clearInterval(this.beat); try { this.peer.destroy(); } catch (e) {} };
 
   // ---------- Bản chạy trong Artifact của claude.ai: dùng kênh "room" thay WebRTC ----------
   // Tin gửi trên kênh đến được mọi người trong phòng; mỗi bên chỉ đọc phần ghi đúng tên mình.

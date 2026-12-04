@@ -193,7 +193,7 @@
   }
   function send(msg) {
     if (engine) { hostAction(PID, msg); return; }
-    if (!client || !client.send(msg)) toast("Chưa kết nối được tới chủ phòng.");
+    if (!client || !client.send(msg)) toast("Đang nối lại với chủ phòng, thao tác sẽ được gửi ngay khi nối xong.");
   }
 
   function onMessage(msg) {
@@ -285,6 +285,8 @@
     // đổi vòng: chuyển tab phù hợp
     if (ui.lastPhase !== v.phase) {
       const prev = ui.lastPhase; ui.lastPhase = v.phase;
+      // tải trước giọng dẫn của vòng này và vòng sau để lúc đọc không bị ngắt quãng
+      [v.phase, v.phase + 1].forEach((i) => { const p = CASE.phases[i]; if (p && p.narrate) KbsAudio.preload((CASE.narration[p.narrate] || []).map((l) => l.audio)); });
       if (ph) {
         ui.tab = ph.vote ? "vote" : ph.final ? "result" : ph.search ? "search" : ph.key === "intro" ? "story" : ph.showScript ? "script" : (prev === null ? "script" : ui.tab === "search" ? "clues" : ui.tab);
         if (prev !== null && prev !== undefined) { KbsAudio.play("whoosh"); window.scrollTo({ top: 0, behavior: "smooth" }); }
@@ -320,7 +322,7 @@
     // Sổ tay: không vẽ lại khi đang gõ
     if (ui.tab === "notes") {
       if (lastContentKey === "notes") return;
-      lastContentKey = "notes";
+      lastContentKey = "notes"; el._html = null;
       el.innerHTML = '<h2>Sổ tay</h2><p class="muted">Ghi chú riêng, chỉ lưu trên máy bạn.</p><textarea class="input notes" id="notesIn" placeholder="20:30 …&#10;22:30 …&#10;Ai nói dối điều gì?"></textarea><div class="timeline-hint">Mẹo: ghi mốc giờ của từng người vào một dòng, so lời khai với thẻ manh mối.</div>';
       const ta = $("#notesIn"); ta.value = store.get("kbs-notes-" + v.code, ""); ta.oninput = () => store.set("kbs-notes-" + v.code, ta.value);
       return;
@@ -330,7 +332,7 @@
       // bảng ghim: chỉ vẽ lại khi có thẻ mới hoặc đổi người giữ, để không giật khi đang kéo thẻ
       const key = "board:" + boardSig(v) + (ph ? ph.key : "");
       if (lastContentKey !== key) {
-        lastContentKey = key;
+        lastContentKey = key; el._html = null;
         el.innerHTML = narrBox(ph) + (ph ? '<div class="help">' + esc(ph.help) + "</div>" : "") + boardHtml(v) + '<div id="boardReady"></div>';
         mountBoard(v);
       }
@@ -347,7 +349,9 @@
     else if (ui.tab === "vote") html = help + voteHtml(v);
     else if (ui.tab === "result") html = narrBox(ph) + resultHtml(v);
     else if (ui.tab === "story") html = (ph && ph.key === "intro" ? help : narrBox(ph)) + storyHtml(v, ph);
-    el.innerHTML = html + readyHtml(v, ph);
+    html += readyHtml(v, ph);
+    if (el._html === html) return; // không đổi gì thì không vẽ lại: đỡ giật, ảnh không nháy, giữ nguyên chỗ đang đọc
+    el._html = html; el.innerHTML = html;
   }
 
   function readyHtml(v, ph) {
@@ -486,7 +490,7 @@
 
   function renderPlayers(v) {
     const spk = v.spotlight ? v.spotlight.pid : null;
-    $("#players").innerHTML = '<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Người chơi</b><span class="dim" style="font-size:12px">' + v.players.filter((p) => p.online).length + " trực tuyến</span></div>" +
+    const plEl = $("#players"), plHtml = '<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Người chơi</b><span class="dim" style="font-size:12px">' + v.players.filter((p) => p.online).length + " trực tuyến</span></div>" +
       v.players.map((p) => {
         const c = charOf(p.charId);
         const ph = v.phase >= 0 ? CASE.phases[v.phase] : null;
@@ -500,6 +504,7 @@
           '<div class="nm">' + (c ? esc(c.name) : "<i class=dim>chưa chọn vai</i>") + "<small>" + esc(p.name) + (p.pid === PID ? " (bạn)" : "") + "</small></div><div class='st'>" + st.join(" ") +
           (isHostMe() && v.phase < 0 && p.pid !== PID ? ' <button class="btn small ghost" data-act="kick" data-pid="' + p.pid + '" title="Mời ra">✕</button>' : "") + "</div></div>";
       }).join("");
+    if (plEl._html !== plHtml) { plEl._html = plHtml; plEl.innerHTML = plHtml; }
     // danh sách người nhận tin nhắn riêng
     const sel = $("#chatTo"), cur = sel.value;
     const opts = '<option value="">Cả bàn</option>' + v.players.filter((p) => p.pid !== PID).map((p) => '<option value="' + p.pid + '">Riêng: ' + esc(p.charId ? charOf(p.charId).short : p.name) + "</option>").join("");
@@ -509,12 +514,14 @@
   function renderChat(v) {
     const log = $("#chatlog");
     const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
-    log.innerHTML = v.chat.map((m) => {
+    const chatHtml = v.chat.map((m) => {
       if (m.from === "gm") return '<div class="msg ' + (m.kind || "gm") + '">' + esc(m.text) + "</div>";
       const p = playerByPid(m.from), c = p && charOf(p.charId);
       const who = (c ? c.short : p ? p.name : "?") + (m.to ? " → " + labelPid(m.to) : "");
       return '<div class="msg ' + (m.to ? "dm" : "") + '"><div class="who" style="color:' + (c ? c.color : "#aaa") + '">' + esc(who) + (m.to ? " (riêng)" : "") + '</div><div class="txt">' + esc(m.text) + "</div></div>";
     }).join("");
+    if (log._html === chatHtml) return;
+    log._html = chatHtml; log.innerHTML = chatHtml;
     if (atBottom || ui.chatSeen !== v.chat.length) log.scrollTop = log.scrollHeight;
     ui.chatSeen = v.chat.length;
   }
@@ -868,5 +875,5 @@
     const name = store.get("kbs-name", "");
     if (store.sget("kbs-room") === code && name) startClient(code, name);
   })();
-  window.__kbs = { ui, get engine() { return engine; } }; // để thử nghiệm
+  window.__kbs = { ui, get engine() { return engine; }, get host() { return host; }, get client() { return client; } }; // để thử nghiệm
 })();
