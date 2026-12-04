@@ -53,7 +53,7 @@ window.KBS_CASES["hoa-su"] = {
    ],
    "missionsText": [
     "Tìm ra hung thủ thật (+3 điểm).",
-    "Giữ kín chuyện giả chữ ký bán đất: thẻ V2-06 không bị công khai đến hết game (+2).",
+    "Giữ kín chuyện giả chữ ký bán đất: thẻ V2-06 không bị lật ra cho cả bàn xem từ giờ đến hết ván (+2).",
     "Tôi không phải người nhận nhiều phiếu nhất (+1)."
    ]
   },
@@ -81,7 +81,7 @@ window.KBS_CASES["hoa-su"] = {
    ],
    "missionsText": [
     "Tìm ra hung thủ thật (+3 điểm).",
-    "Không để báo cáo thám tử (thẻ V2-03) bị công khai đến hết game (+2).",
+    "Không để báo cáo thám tử (thẻ V2-03) bị lật ra cho cả bàn xem từ giờ đến hết ván (+2).",
     "Tôi không phải người nhận nhiều phiếu nhất (+1)."
    ]
   },
@@ -110,7 +110,7 @@ window.KBS_CASES["hoa-su"] = {
    "missionsText": [
     "Tôi không phải người nhận nhiều phiếu nhất (+5 điểm).",
     "Khi bỏ phiếu, đa số tin ông Thịnh chết sau 22:50 (+2).",
-    "Chuyện năm 1986 không bị lộ: thẻ V2-08 không bị công khai đến hết game (+1)."
+    "Chuyện năm 1986 không bị lộ: thẻ V2-08 không bị lật ra cho cả bàn xem từ giờ đến hết ván (+1)."
    ],
    "culprit": true
   },
@@ -138,7 +138,7 @@ window.KBS_CASES["hoa-su"] = {
    "missionsText": [
     "Tìm ra hung thủ thật (+3 điểm).",
     "Cuối game tôi đang giữ thẻ V2-04 (phong bì nâu) (+2).",
-    "Giữ kín danh tính thật: thẻ V2-10 không bị công khai đến hết game (+1)."
+    "Giữ kín danh tính thật: thẻ V2-10 không bị lật ra cho cả bàn xem từ giờ đến hết ván (+1)."
    ]
   },
   {
@@ -164,7 +164,7 @@ window.KBS_CASES["hoa-su"] = {
    ],
    "missionsText": [
     "Tìm ra hung thủ thật (+3 điểm).",
-    "Giữ kín chuyện bán bình: thẻ V2-11 không bị công khai đến hết game (+2).",
+    "Giữ kín chuyện bán bình: thẻ V2-11 không bị lật ra cho cả bàn xem từ giờ đến hết ván (+2).",
     "Bảo vệ cậu Quân: Quân không phải người nhận nhiều phiếu nhất (+1)."
    ]
   }
