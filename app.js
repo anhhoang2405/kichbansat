@@ -80,7 +80,7 @@
     engine = new KbsEngine.Engine(CASE, state);
     store.sset("kbs-hostroom", code);
     engine.setOnline(PID, true);
-    Object.keys(state.players).forEach((pid) => { if (pid !== PID) state.players[pid].online = false; });
+    Object.keys(state.players).forEach((pid) => { state.players[pid].voice = false; if (pid !== PID) state.players[pid].online = false; });
     enterRoom(code);
     setStatus("connecting");
     host = new KbsNet.Host(code, {
@@ -126,6 +126,7 @@
       case "chat": engine.chat(pid, msg.text, msg.to); break;
       case "vote": engine.vote(pid, msg.ballot || {}); break;
       case "hint": engine.requestHint(pid); break;
+      case "voice": engine.setVoice(pid, msg.on, msg.muted); break;
       case "done": engine.doneSpeaking(pid); break;
       case "pause": if (isHost) engine.pause(!!msg.on); break;
       case "add": if (isHost) engine.addTime(5); break;
@@ -251,6 +252,7 @@
     renderTabs(v, ph);
     renderContent(v, ph);
     renderPlayers(v);
+    renderVoice(v);
     renderChat(v);
     renderSpot(v);
   }
@@ -259,7 +261,7 @@
     const tabs = [];
     if (!ph) tabs.push(["lobby", "Chọn nhân vật"]);
     if (ph) tabs.push(["script", "Kịch bản của tôi"]);
-    if (ph) tabs.push(["clues", "Manh mối", v.myCards.length + v.publicCards.length]);
+    if (ph) tabs.push(["clues", "Bảng manh mối", v.myCards.length + v.publicCards.length]);
     if (ph && ph.search) tabs.push(["search", "Lục soát", v.search ? v.search.left : 0]);
     if (ph && ph.vote) tabs.push(["vote", "Bỏ phiếu"]);
     if (ph && ph.final) tabs.push(["result", "Kết quả"]);
@@ -282,12 +284,23 @@
       return;
     }
     if (ui.tab === "vote" && lastContentKey === "vote" && !v.myVote) return; // giữ lựa chọn đang điền
+    if (ui.tab === "clues" && !boardPref.list) {
+      // bảng ghim: chỉ vẽ lại khi có thẻ mới hoặc đổi người giữ, để không giật khi đang kéo thẻ
+      const key = "board:" + boardSig(v) + (ph ? ph.key : "");
+      if (lastContentKey !== key) {
+        lastContentKey = key;
+        el.innerHTML = (ph ? '<div class="help">' + esc(ph.help) + "</div>" : "") + boardHtml(v) + '<div id="boardReady"></div>';
+        mountBoard(v);
+      }
+      const r = $("#boardReady"), rh = readyHtml(v, ph); if (r && r.dataset.sig !== rh) { r.innerHTML = rh; r.dataset.sig = rh; }
+      return;
+    }
     lastContentKey = ui.tab;
     const help = ph ? '<div class="help">' + esc(ph.help) + "</div>" : "";
     let html = "";
     if (ui.tab === "lobby") html = lobbyHtml(v);
     else if (ui.tab === "script") html = help + scriptHtml(v, ph);
-    else if (ui.tab === "clues") html = help + cluesHtml(v);
+    else if (ui.tab === "clues") html = help + '<div class="board-tools"><button class="btn small" data-act="boardView">📌 Xem dạng bảng ghim</button></div>' + cluesHtml(v);
     else if (ui.tab === "search") html = help + searchHtml(v);
     else if (ui.tab === "vote") html = help + voteHtml(v);
     else if (ui.tab === "result") html = resultHtml(v);
@@ -434,7 +447,8 @@
         if (ph && ph.vote) st.push(p.voted ? "đã bầu" : "…");
         else if (ph && p.ready) st.push("✓");
         if (!p.online) st.push("mất kết nối");
-        return '<div class="pl ' + (p.online ? "" : "off ") + (spk === p.pid ? "speaking" : "") + '">' + (c ? avatar(c.id) : '<span class="avatar" style="background:#444">?</span>') +
+        if (p.voice && p.online) st.push(p.muted ? '<span class="vic" title="Đang tắt mic">🔇</span>' : '<span class="vic" title="Đang trong phòng thoại">🎙</span>');
+        return '<div class="pl ' + (p.online ? "" : "off ") + (spk === p.pid ? "speaking" : "") + '" data-pid="' + esc(p.pid) + '">' + (c ? avatar(c.id) : '<span class="avatar" style="background:#444">?</span>') +
           '<div class="nm">' + (c ? esc(c.name) : "<i class=dim>chưa chọn vai</i>") + "<small>" + esc(p.name) + (p.pid === PID ? " (bạn)" : "") + "</small></div><div class='st'>" + st.join(" ") +
           (isHostMe() && v.phase < 0 && p.pid !== PID ? ' <button class="btn small ghost" data-act="kick" data-pid="' + p.pid + '" title="Mời ra">✕</button>' : "") + "</div></div>";
       }).join("");
@@ -485,6 +499,205 @@
   }, 250);
   const fmt = (ms) => { const s = Math.ceil(ms / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 
+  // ================= BẢNG MANH MỐI =================
+  // Thẻ được ghim lên bảng gỗ bần cùng ảnh các nghi phạm. Mỗi người tự xếp và căng dây đỏ trên bảng của mình.
+  const boardPref = store.get("kbs-board-pref", { list: false });
+  const board = { data: { pos: {}, links: [] }, code: null, stringMode: false, pick: null, items: [] };
+  function loadBoard(code) { if (board.code === code) return; board.code = code; board.data = Object.assign({ pos: {}, links: [] }, store.get("kbs-board-" + code, {})); }
+  function saveBoard() { if (board.code) store.set("kbs-board-" + board.code, board.data); }
+  function boardItems(v) {
+    const pubIds = new Set(v.publicCards.map((p) => p.id));
+    const items = CASE.characters.map((c) => ({ id: "c:" + c.id, kind: "suspect", c }));
+    const secret = v.myCards.filter((id) => !pubIds.has(id));
+    const order = (a, b) => ALLCARDS.findIndex((c) => c.id === a) - ALLCARDS.findIndex((c) => c.id === b);
+    v.publicCards.slice().sort((a, b) => order(a.id, b.id)).forEach((p) => items.push({ id: "k:" + p.id, kind: "card", card: p.id, pub: p }));
+    secret.sort(order).forEach((id) => items.push({ id: "k:" + id, kind: "card", card: id, secret: true }));
+    return items;
+  }
+  function boardSig(v) {
+    return boardItems(v).map((it) => it.id + (it.secret ? "s" : "") + (it.pub ? (it.pub.holder || "") : "")).join(",") + "|" + v.players.map((p) => p.charId + p.name).join(",");
+  }
+  function boardHtml(v) {
+    loadBoard(v.code);
+    const items = (board.items = boardItems(v));
+    const nCards = items.filter((i) => i.kind === "card").length;
+    let s = '<div class="board-tools">' +
+      '<button class="btn small ' + (board.stringMode ? "on" : "") + '" data-act="boardString" title="Bấm lần lượt hai thứ trên bảng để căng hoặc gỡ dây">🧶 Căng dây đỏ</button>' +
+      '<button class="btn small ghost" data-act="boardReset">Xếp lại</button>' +
+      '<button class="btn small ghost" data-act="boardClear">Gỡ dây</button>' +
+      '<button class="btn small ghost" data-act="boardView">☰ Dạng danh sách</button>' +
+      '<span class="board-hint" id="boardHint"></span></div>';
+    s += '<div class="board ' + (board.stringMode ? "stringing" : "") + '" id="boardEl"><svg class="strings" id="boardStrings"></svg>';
+    items.forEach((it, i) => {
+      const rot = (((i * 37) % 9) - 4) * 0.7;
+      if (it.kind === "suspect") {
+        const c = it.c, p = v.players.find((x) => x.charId === c.id);
+        s += '<div class="bi suspect" data-bid="' + it.id + '" style="--rot:' + rot + 'deg"><i class="pin" style="--pin:#c9a45c"></i>' +
+          '<div class="photo" style="--c:' + c.color + '"><span>' + esc(c.short.split(" ").pop()[0]) + "</span></div>" +
+          '<div class="cap"><b>' + esc(c.short) + "</b><small>" + esc(c.role) + "</small>" + (p ? '<small class="who">' + esc(p.name) + (p.pid === PID ? " (bạn)" : "") + "</small>" : "") + "</div></div>";
+      } else {
+        const c = cardOf(it.card);
+        const pinColor = it.secret ? "#3d6fb8" : it.pub.by === "gm" ? "#c9a45c" : ((charOf((playerByPid(it.pub.by) || {}).charId) || {}).color || "#b3242f");
+        const isNew = ui.newCards.has(it.card);
+        s += '<div class="bi note ' + (it.secret ? "secret " : "") + (isNew ? "new " : "") + (c.star ? "star" : "") + '" data-bid="' + it.id + '" style="--rot:' + rot + 'deg"><i class="pin" style="--pin:' + pinColor + '"></i>' +
+          '<div class="nh"><span class="cid">' + esc(c.id) + (c.star ? " ★" : "") + '</span><span class="cloc">' + esc(c.loc) + "</span></div>" +
+          "<h4>" + esc(c.title) + "</h4><p>" + esc(c.text) + "</p>" +
+          (it.secret ? '<span class="stamp">Chỉ bạn thấy</span>' : '<span class="nb">' + esc(it.pub.by === "gm" ? "Quản trò" : labelPid(it.pub.by)) + "</span>") + "</div>";
+      }
+    });
+    s += (nCards ? "" : '<div class="board-empty">Bảng còn trống. Lục soát ở vòng điều tra, thẻ tìm được sẽ được ghim lên đây.</div>') + "</div>";
+    s += '<p class="dim" style="font-size:12px;margin-top:8px">Kéo thẻ để xếp, bấm vào thẻ để đọc kỹ, công khai hoặc đưa cho người khác. Ghim xanh là thẻ bí mật của bạn, ghim màu là thẻ đã công khai (màu của người công khai). Cách xếp và dây đỏ chỉ lưu trên máy bạn.</p>';
+    return s;
+  }
+  function mountBoard(v) {
+    const el = $("#boardEl"); if (!el) return;
+    const W = el.clientWidth, narrow = W < 560;
+    const gap = narrow ? 10 : 16, cw = narrow ? Math.min(170, Math.floor((W - 20 - gap) / 2)) : 178, sw = narrow ? Math.min(92, Math.floor((W - 20 - 2 * gap) / 3)) : 108;
+    board.width = W;
+    // vị trí mặc định: hàng nghi phạm ở trên, thẻ xếp lưới bên dưới
+    const sus = board.items.filter((i) => i.kind === "suspect"), cards = board.items.filter((i) => i.kind === "card");
+    const def = {};
+    const sCols = Math.max(1, Math.min(sus.length, Math.floor((W - 20 + gap) / (sw + gap))));
+    const sStep = (W - 20 - sw) / Math.max(1, sCols - 1);
+    sus.forEach((it, i) => { const r = Math.floor(i / sCols), k = i % sCols; def[it.id] = [(10 + k * sStep) / W, 14 + r * (narrow ? 150 : 170)]; });
+    const top0 = 14 + Math.ceil(sus.length / sCols) * (narrow ? 150 : 170) + 10;
+    const cCols = Math.max(1, Math.floor((W - 20 + gap) / (cw + gap)));
+    const cStep = cCols > 1 ? (W - 20 - cw) / (cCols - 1) : 0;
+    cards.forEach((it, i) => { const r = Math.floor(i / cCols), k = i % cCols; def[it.id] = [(10 + k * cStep) / W, top0 + r * (narrow ? 200 : 215) + ((k % 2) * 12)]; });
+    let maxY = 300;
+    el.querySelectorAll(".bi").forEach((n) => {
+      const id = n.dataset.bid, p = board.data.pos[id] || def[id] || [0, 0];
+      n.style.width = (n.classList.contains("suspect") ? sw : cw) + "px";
+      const x = Math.max(0, Math.min(W - n.offsetWidth, p[0] * W));
+      n.style.left = x + "px"; n.style.top = p[1] + "px";
+      maxY = Math.max(maxY, p[1] + n.offsetHeight);
+    });
+    el.style.height = maxY + 40 + "px";
+    // không còn thẻ nào thì bỏ dây thừa
+    const ids = new Set(board.items.map((i) => i.id));
+    board.data.links = board.data.links.filter((l) => ids.has(l[0]) && ids.has(l[1]));
+    drawStrings(); boardHint(); markPick();
+    board.items.forEach((it) => it.card && ui.newCards.delete(it.card)); // chỉ rơi xuống bảng một lần
+    el.querySelectorAll(".bi").forEach((n) => n.addEventListener("pointerdown", (e) => boardDrag(e, n, el)));
+  }
+  function pinPoint(n) { return [n.offsetLeft + n.offsetWidth / 2, n.offsetTop + 8]; }
+  function drawStrings() {
+    const el = $("#boardEl"), svg = $("#boardStrings"); if (!el || !svg) return;
+    svg.setAttribute("width", el.clientWidth); svg.setAttribute("height", el.clientHeight);
+    const node = (id) => el.querySelector('[data-bid="' + CSS.escape(id) + '"]');
+    svg.innerHTML = board.data.links.map((l) => {
+      const a = node(l[0]), b = node(l[1]); if (!a || !b) return "";
+      const [x1, y1] = pinPoint(a), [x2, y2] = pinPoint(b);
+      const sag = Math.min(60, Math.hypot(x2 - x1, y2 - y1) * 0.12);
+      const d = "M" + x1 + " " + y1 + " Q" + (x1 + x2) / 2 + " " + ((y1 + y2) / 2 + sag) + " " + x2 + " " + y2;
+      return '<path d="' + d + '" class="sh"/><path d="' + d + '"/>';
+    }).join("");
+  }
+  function boardHint() {
+    const h = $("#boardHint"); if (!h) return;
+    h.textContent = board.stringMode ? (board.pick ? "Giờ bấm thứ thứ hai để nối (bấm lại dây cũ để gỡ)" : "Bấm vào một nghi phạm hoặc một thẻ để bắt đầu căng dây") : "";
+  }
+  function markPick() { document.querySelectorAll(".bi.picked").forEach((n) => n.classList.remove("picked")); if (board.pick) { const n = document.querySelector('.bi[data-bid="' + CSS.escape(board.pick) + '"]'); if (n) n.classList.add("picked"); } }
+  function boardDrag(e, n, el) {
+    if (e.button && e.button !== 0) return;
+    const sx = e.clientX, sy = e.clientY, ox = n.offsetLeft, oy = n.offsetTop;
+    let moved = false;
+    n.setPointerCapture && n.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (!moved && Math.hypot(dx, dy) < 6) return;
+      if (!moved) { moved = true; n.classList.add("dragging"); }
+      const x = Math.max(0, Math.min(el.clientWidth - n.offsetWidth, ox + dx)), y = Math.max(0, oy + dy);
+      n.style.left = x + "px"; n.style.top = y + "px";
+      if (y + n.offsetHeight + 40 > el.clientHeight) el.style.height = y + n.offsetHeight + 40 + "px";
+      drawStrings();
+    };
+    const up = () => {
+      n.removeEventListener("pointermove", move); n.removeEventListener("pointerup", up); n.removeEventListener("pointercancel", up);
+      n.classList.remove("dragging");
+      if (moved) {
+        board.data.pos[n.dataset.bid] = [n.offsetLeft / el.clientWidth, n.offsetTop]; saveBoard();
+        KbsAudio.play("paper");
+      } else boardTap(n.dataset.bid);
+    };
+    n.addEventListener("pointermove", move); n.addEventListener("pointerup", up); n.addEventListener("pointercancel", up);
+    e.preventDefault();
+  }
+  function boardTap(id) {
+    if (board.stringMode) {
+      if (!board.pick) { board.pick = id; }
+      else if (board.pick === id) { board.pick = null; }
+      else {
+        const L = board.data.links, i = L.findIndex((l) => (l[0] === board.pick && l[1] === id) || (l[1] === board.pick && l[0] === id));
+        if (i >= 0) L.splice(i, 1); else L.push([board.pick, id]);
+        board.pick = null; saveBoard(); drawStrings(); KbsAudio.play("paper");
+      }
+      boardHint(); markPick(); return;
+    }
+    const it = board.items.find((x) => x.id === id); if (!it) return;
+    const v = ui.view, o = $("#overlay");
+    const others = v.players.filter((p) => p.pid !== PID && p.charId);
+    const giveSel = (cid) => '<select data-act="give" data-id="' + cid + '"><option value="">Đưa cho…</option>' + others.map((p) => '<option value="' + p.pid + '">' + esc(charOf(p.charId).short) + "</option>").join("") + "</select>";
+    let inner;
+    if (it.kind === "suspect") {
+      const c = it.c, p = v.players.find((x) => x.charId === c.id);
+      const linked = board.data.links.filter((l) => l[0] === id || l[1] === id).map((l) => (l[0] === id ? l[1] : l[0])).filter((x) => x.indexOf("k:") === 0).map((x) => x.slice(2));
+      inner = '<div class="card" style="max-width:440px"><div class="row" style="margin-bottom:8px">' + avatar(c.id) + "<h4 style='margin:0'>" + esc(c.name) + '</h4></div><p class="muted" style="color:#6b5c48">' + esc(c.age) + " tuổi · " + esc(c.role) + "</p><p>Tối nay mặc: " + esc(c.look) + "</p>" + (p ? "<p style='margin-top:6px'>Người chơi: <b>" + esc(p.name) + "</b></p>" : "") +
+        (linked.length ? '<div class="by">Thẻ đang nối dây tới: ' + linked.map(esc).join(", ") + "</div>" : "") + "</div>";
+    } else {
+      const mine = it.secret || (it.pub && it.pub.holder === PID);
+      const actions = it.secret ? '<button data-act="reveal" data-id="' + it.card + '">Công khai cho cả bàn</button>' + giveSel(it.card) : mine ? giveSel(it.card) : "";
+      const by = it.secret ? "Chỉ bạn thấy thẻ này" : (it.pub.by === "gm" ? "Quản trò công khai" : "Công khai bởi " + labelPid(it.pub.by)) + (it.pub.holder && it.pub.holder !== it.pub.by ? " · đang ở chỗ " + labelPid(it.pub.holder) : "");
+      inner = cardHtml(it.card, { secret: it.secret, by, actions });
+    }
+    o.innerHTML = "<div>" + inner + '<div style="text-align:center;margin-top:14px"><button class="btn" id="closeCard">Đóng</button></div></div>';
+    o.hidden = false; KbsAudio.play("paper");
+    $("#closeCard").onclick = () => (o.hidden = true);
+    o.onclick = (e) => { if (e.target === o || e.target.closest("[data-act=reveal]")) o.hidden = true; };
+    o.onchange = (e) => { if (e.target.closest("select[data-act=give]") && e.target.value) setTimeout(() => (o.hidden = true), 0); };
+  }
+  addEventListener("resize", () => { const el = $("#boardEl"); if (el && ui.view && Math.abs(el.clientWidth - (board.width || 0)) > 30) { lastContentKey = ""; render(); } });
+
+  // ================= GỌI THOẠI =================
+  let voiceSentAt = 0;
+  function renderVoice(v) {
+    const box = $("#voicebar"); if (!box) return;
+    if (!KbsVoice.supported()) { box.hidden = true; return; }
+    box.hidden = false;
+    const inVoice = v.players.filter((p) => p.voice && p.online);
+    KbsVoice.setPeers(inVoice.map((p) => p.pid));
+    // máy chủ quên mình (vừa nối lại): báo lại
+    const mine = playerByPid(PID);
+    if (KbsVoice.on && mine && (!mine.voice || !!mine.muted !== KbsVoice.muted) && Date.now() - voiceSentAt > 2000) voiceReport();
+    const others = inVoice.filter((p) => p.pid !== PID).length;
+    let html;
+    if (!KbsVoice.on) {
+      html = '<button class="btn small gold" data-act="voiceJoin">🎙 Vào phòng thoại</button><span class="vt">' + (inVoice.length ? inVoice.length + " người đang nói chuyện" : "Nói chuyện trực tiếp, không cần Zalo") + "</span>";
+    } else {
+      const n = KbsVoice.connectedCount();
+      html = '<button class="btn small ' + (KbsVoice.muted ? "" : "live") + '" data-act="voiceMute" title="Phím tắt: M">' + (KbsVoice.muted ? "🔇 Đang tắt mic" : "🎙 Mic đang bật") + '</button><button class="btn small ghost" data-act="voiceLeave">Rời</button><span class="vt">' +
+        (others ? "Đã nối " + n + "/" + others + " người" + (n < others ? ", đang nối…" : "") : "Chờ người khác vào thoại…") + "</span>";
+    }
+    if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
+  }
+  function voiceReport() { voiceSentAt = Date.now(); send({ t: "voice", on: KbsVoice.on, muted: KbsVoice.muted }); }
+  async function voiceJoin() {
+    if (!ui.view) return;
+    const ok = await KbsVoice.join(ui.view.code, PID);
+    if (ok) { toast("Đã vào phòng thoại. Nên đeo tai nghe để không bị vọng tiếng."); voiceReport(); }
+  }
+  KbsVoice.onChange = () => { if (ui.view) { voiceReport(); renderVoice(ui.view); } };
+  KbsVoice.onError = (t) => { if (t === "blocked") toast("Bấm vào trang một lần để nghe được tiếng người khác."); else toast(t); };
+  KbsVoice.onLevels = (lv) => {
+    document.querySelectorAll("#players .pl[data-pid]").forEach((n) => { n.classList.toggle("talk", (lv[n.dataset.pid] || 0) > 0.12); });
+  };
+  document.addEventListener("click", () => KbsVoice.resume(), true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "m" && e.key !== "M") return;
+    if (!KbsVoice.on || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName)) return;
+    KbsVoice.setMuted(!KbsVoice.muted);
+  });
+
   // ================= HÀNH ĐỘNG =================
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-act]"); if (!b || b.tagName === "SELECT") return;
@@ -504,6 +717,13 @@
     else if (a === "readScript") { const c = charOf(me().charId); if (c) readLong(c.story, c.id); }
     else if (a === "stopRead") { KbsAudio.stopSpeech(); subtitle(null); }
     else if (a === "epilogue") playEpilogue();
+    else if (a === "boardView") { boardPref.list = !boardPref.list; store.set("kbs-board-pref", boardPref); lastContentKey = ""; render(); }
+    else if (a === "boardString") { board.stringMode = !board.stringMode; board.pick = null; b.classList.toggle("on", board.stringMode); $("#boardEl") && $("#boardEl").classList.toggle("stringing", board.stringMode); boardHint(); markPick(); }
+    else if (a === "boardReset") { if (await ask("Xếp lại toàn bộ bảng về vị trí ban đầu? Dây nối vẫn giữ nguyên.")) { board.data.pos = {}; saveBoard(); lastContentKey = ""; render(); } }
+    else if (a === "boardClear") { if (await ask("Gỡ hết dây đỏ trên bảng?")) { board.data.links = []; saveBoard(); drawStrings(); } }
+    else if (a === "voiceJoin") voiceJoin();
+    else if (a === "voiceMute") { KbsVoice.setMuted(!KbsVoice.muted); }
+    else if (a === "voiceLeave") { KbsVoice.leave(); }
     else if (a === "newGame") { if (await ask("Mở phòng mới? Ván hiện tại sẽ kết thúc.")) { store.del("kbs-host-" + ui.view.code); store.del("kbs-host-last"); try { sessionStorage.clear(); } catch (x) {} location.href = location.pathname + (Q.get("signal") ? "?signal=" + Q.get("signal") + "&dev=1" : ""); } }
   });
   document.addEventListener("change", async (e) => {

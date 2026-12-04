@@ -198,5 +198,5 @@
   RoomClient.prototype.close = function () { try { this.r && this.r.leave(); } catch (e) {} };
 
   const inArtifact = /[?&]roommode/.test(location.search) || /claudeusercontent\.com$|claude\.ai$/.test(location.hostname) || (!!(window.claude && window.claude.use) && !/^(localhost|127\.)/.test(location.hostname));
-  window.KbsNet = inArtifact ? { Host: RoomHost, Client: RoomClient, randomCode, mode: "room" } : { Host, Client, randomCode, mode: "p2p" };
+  window.KbsNet = inArtifact ? { Host: RoomHost, Client: RoomClient, randomCode, mode: "room", peerConfig, PREFIX } : { Host, Client, randomCode, mode: "p2p", peerConfig, PREFIX };
 })();

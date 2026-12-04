@@ -45,7 +45,7 @@
   // ---------- Sảnh chờ ----------
   E.join = function (pid, name) {
     const s = this.s; name = String(name || "Khách").slice(0, 24).trim() || "Khách";
-    if (s.players[pid]) { s.players[pid].online = true; s.players[pid].name = name; return { ok: true }; }
+    if (s.players[pid]) { s.players[pid].online = true; s.players[pid].voice = false; s.players[pid].name = name; return { ok: true }; }
     if (s.phase >= 0) return { ok: false, err: "Ván đã bắt đầu, không thể vào thêm người mới." };
     if (s.order.length >= this.c.players + 3) return { ok: false, err: "Phòng đã đầy." };
     s.players[pid] = { pid, name, charId: null, online: true, ready: false };
@@ -53,7 +53,9 @@
     this.log(name + " đã vào phòng.");
     return { ok: true };
   };
-  E.setOnline = function (pid, on) { if (this.s.players[pid]) this.s.players[pid].online = on; };
+  E.setOnline = function (pid, on) { const p = this.s.players[pid]; if (p) { p.online = on; if (!on) p.voice = false; } };
+  // gọi thoại: chỉ ghi ai đang ở trong kênh thoại, âm thanh đi thẳng giữa các máy
+  E.setVoice = function (pid, on, muted) { const p = this.s.players[pid]; if (p) { p.voice = !!on; p.muted = !!muted; } };
 
   E.pick = function (pid, charId) {
     const s = this.s; if (s.phase >= 0) return;
@@ -310,7 +312,7 @@
     const s = this.s, ph = this.phaseDef(), me = s.players[pid] || null;
     const players = s.order.map((x) => {
       const p = s.players[x];
-      return { pid: x, name: p.name, charId: p.charId, online: p.online, ready: p.ready, voted: !!s.votes[x], host: x === s.hostPid };
+      return { pid: x, name: p.name, charId: p.charId, online: p.online, ready: p.ready, voted: !!s.votes[x], host: x === s.hostPid, voice: !!p.voice, muted: !!p.muted };
     });
     const myCards = Object.keys(s.holders).filter((id) => s.holders[id] === pid);
     const pub = Object.keys(s.public).map((id) => ({ id, by: s.public[id].by, holder: s.holders[id] || null }));
