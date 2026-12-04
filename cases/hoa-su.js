@@ -52,9 +52,9 @@ window.KBS_CASES["hoa-su"] = {
     "Tôi không giết cha. Tôi hận ông, nhưng tôi không giết ông. Đêm nay tôi phải tìm ra ai đã làm, đồng thời giữ cho cái giá treo cổ mang tên tờ giấy ủy quyền không rơi xuống đầu mình."
    ],
    "missionsText": [
-    "Tìm ra hung thủ thật (+3 điểm).",
-    "Giữ kín chuyện giả chữ ký bán đất: thẻ V2-06 không bị lật ra cho cả bàn xem từ giờ đến hết ván (+2).",
-    "Tôi không phải người nhận nhiều phiếu nhất (+1)."
+    "Bỏ phiếu trúng người thật sự đã giết ba tôi (+3 điểm).",
+    "Giấu chuyện tôi giả chữ ký ba để bán 20 ha đất ở Cầu Đất. Tờ giấy ủy quyền đó cùng mảnh giấy nợ \"Hai Sẹo: 60 cây\" đang nằm trong phòng tôi, ở vòng điều tra 2 ai lục phòng tôi là có thể tìm thấy. Nếu đến hết ván chưa ai đưa nó ra cho cả bàn xem, tôi được +2 điểm.",
+    "Cuối ván, tôi không phải người bị cả bàn bỏ phiếu nhiều nhất (+1 điểm)."
    ]
   },
   {
@@ -80,9 +80,9 @@ window.KBS_CASES["hoa-su"] = {
     "Tôi đã bỏ thuốc vào cốc trà của chồng. Nhưng tôi thề có trời, tôi không giết anh ấy. Giờ đây tôi phải chứng minh điều đó mà không để cái phong bì vàng bị mở ra trước mặt mọi người."
    ],
    "missionsText": [
-    "Tìm ra hung thủ thật (+3 điểm).",
-    "Không để báo cáo thám tử (thẻ V2-03) bị lật ra cho cả bàn xem từ giờ đến hết ván (+2).",
-    "Tôi không phải người nhận nhiều phiếu nhất (+1)."
+    "Bỏ phiếu trúng người thật sự đã giết chồng tôi (+3 điểm).",
+    "Giấu chuyện tôi qua lại với anh Khoa ở Sài Gòn. Anh Thịnh đã thuê thám tử theo dõi, bản báo cáo kèm ảnh chụp lén nằm trong phong bì màu vàng ở két sắt thư phòng, ở vòng điều tra 2 ai lục thư phòng là có thể rút được. Nếu đến hết ván chưa ai đưa nó ra cho cả bàn xem, tôi được +2 điểm.",
+    "Cuối ván, tôi không phải người bị cả bàn bỏ phiếu nhiều nhất (+1 điểm)."
    ]
   },
   {
@@ -108,9 +108,9 @@ window.KBS_CASES["hoa-su"] = {
     "Trước mặt mọi người, câu chuyện của tôi phải là: \"21:30 tôi lên phòng đọc sách, không ra khỏi phòng cho đến khi mất điện, 22:52 thì xuống phòng khách. Tối nay tôi không hề vào thư phòng.\" Ai hỏi về chiếc áo len, tôi sẽ nói bị đổ rượu nên thay. Nhưng tôi biết còn những kẽ hở: chiếc cúc áo không biết rơi ở đâu, đống tro chưa cháy hết trong lò sưởi phòng tôi, phòng bà Lan nằm ngay đối diện, và có thể còn một vệt máu trên tay vịn cầu thang phụ. Tôi là người đã giết Lương Bá Thịnh, và không ai được biết điều đó. Đêm nay, đến khi trời sáng, tôi phải là ông bác sĩ hiền mà ai cũng tin."
    ],
    "missionsText": [
-    "Tôi không phải người nhận nhiều phiếu nhất (+5 điểm).",
-    "Khi bỏ phiếu, đa số tin ông Thịnh chết sau 22:50 (+2).",
-    "Chuyện năm 1986 không bị lộ: thẻ V2-08 không bị lật ra cho cả bàn xem từ giờ đến hết ván (+1)."
+    "Cuối ván, tôi không phải người bị cả bàn bỏ phiếu nhiều nhất (+5 điểm).",
+    "Khi bỏ phiếu, đa số mọi người tin rằng Thịnh chết sau lúc mất điện 22:50 (+2 điểm).",
+    "Chuyện năm 1986 không bị lộ. Tôi đã đốt phong bì xanh trong lò sưởi nhỏ phòng mình nhưng có thể chưa cháy hết, ở vòng điều tra 2 ai lục phòng tôi là có thể thấy mảnh giấy còn sót. Nếu đến hết ván chưa ai đưa nó ra cho cả bàn xem, tôi được +1 điểm."
    ],
    "culprit": true
   },
@@ -136,9 +136,9 @@ window.KBS_CASES["hoa-su"] = {
     "Tôi không giết ông ta. Tôi đã từng mong ông ta chết, nhưng tôi muốn ông ta sống để ra tòa hơn. Đêm nay tôi phải cầm được phong bì nâu mà không ai biết tôi là con gái của ai."
    ],
    "missionsText": [
-    "Tìm ra hung thủ thật (+3 điểm).",
-    "Cuối game tôi đang giữ thẻ V2-04 (phong bì nâu) (+2).",
-    "Giữ kín danh tính thật: thẻ V2-10 không bị lật ra cho cả bàn xem từ giờ đến hết ván (+1)."
+    "Bỏ phiếu trúng người thật sự đã giết ông Thịnh (+3 điểm).",
+    "Lấy được phong bì màu nâu trong két sắt thư phòng (danh sách công nhân ngộ độc năm 1989 và giấy chứng tử của ba tôi), và cuối ván nó đang nằm trong tay tôi (+2 điểm).",
+    "Giữ kín thân phận thật: tấm ảnh ba tôi và giấy khai sinh của tôi đang nằm trong phòng tôi, ở vòng điều tra 2 ai lục phòng tôi là có thể tìm thấy. Nếu đến hết ván chưa ai đưa chúng ra cho cả bàn xem, tôi được +1 điểm."
    ]
   },
   {
@@ -163,9 +163,9 @@ window.KBS_CASES["hoa-su"] = {
     "Tôi không giết ông chủ. Tôi là kẻ trộm, nhưng không phải kẻ giết người. Đêm nay tôi phải giữ kín chuyện cái bình, và bằng mọi giá không để ai đổ tội cho cậu Quân."
    ],
    "missionsText": [
-    "Tìm ra hung thủ thật (+3 điểm).",
-    "Giữ kín chuyện bán bình: thẻ V2-11 không bị lật ra cho cả bàn xem từ giờ đến hết ván (+2).",
-    "Bảo vệ cậu Quân: Quân không phải người nhận nhiều phiếu nhất (+1)."
+    "Bỏ phiếu trúng người thật sự đã giết ông chủ (+3 điểm).",
+    "Giấu chuyện tôi lén bán chiếc bình men lam Chu Đậu của ông chủ để lấy tiền mổ tim cho thằng cháu. Tờ biên nhận bán bình và giấy ra viện của cháu đang nằm trong phòng tôi, ở vòng điều tra 2 ai lục phòng tôi là có thể tìm thấy. Nếu đến hết ván chưa ai đưa chúng ra cho cả bàn xem, tôi được +2 điểm.",
+    "Bảo vệ cậu Quân: cuối ván, cậu ấy không phải người bị cả bàn bỏ phiếu nhiều nhất (+1 điểm)."
    ]
   }
  ],
@@ -836,7 +836,7 @@ window.KBS_CASES["hoa-su"] = {
      "type": "cardHidden",
      "card": "V2-06",
      "pts": 2,
-     "text": "Thẻ V2-06 (giấy ủy quyền) không bị công khai"
+     "text": "Giữ kín được giấy ủy quyền bán đất giả chữ ký"
     },
     {
      "type": "notTopVoted",
@@ -850,7 +850,7 @@ window.KBS_CASES["hoa-su"] = {
      "type": "cardHidden",
      "card": "V2-03",
      "pts": 2,
-     "text": "Thẻ V2-03 (báo cáo thám tử) không bị công khai"
+     "text": "Giữ kín được báo cáo thám tử trong phong bì vàng"
     },
     {
      "type": "notTopVoted",
@@ -877,7 +877,7 @@ window.KBS_CASES["hoa-su"] = {
      "type": "cardHidden",
      "card": "V2-08",
      "pts": 1,
-     "text": "Thẻ V2-08 (tro lò sưởi) không bị công khai"
+     "text": "Giữ kín được mảnh giấy cháy dở trong lò sưởi"
     }
    ],
    "NV4": [
@@ -885,13 +885,13 @@ window.KBS_CASES["hoa-su"] = {
      "type": "holdsCard",
      "card": "V2-04",
      "pts": 2,
-     "text": "Cuối game đang giữ thẻ V2-04 (phong bì nâu)"
+     "text": "Cuối ván đang giữ phong bì nâu"
     },
     {
      "type": "cardHidden",
      "card": "V2-10",
      "pts": 1,
-     "text": "Thẻ V2-10 (danh tính thật) không bị công khai"
+     "text": "Giữ kín được ảnh ba và giấy khai sinh"
     }
    ],
    "NV5": [
@@ -899,7 +899,7 @@ window.KBS_CASES["hoa-su"] = {
      "type": "cardHidden",
      "card": "V2-11",
      "pts": 2,
-     "text": "Thẻ V2-11 (biên nhận bán bình) không bị công khai"
+     "text": "Giữ kín được biên nhận bán bình"
     },
     {
      "type": "notTopVoted",
