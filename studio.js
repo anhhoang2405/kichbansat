@@ -68,10 +68,11 @@
     try {
       const r = await fetch("https://api.elevenlabs.io/v2/voices?page_size=100", { headers: { "xi-api-key": key } });
       if (!r.ok) throw new Error("Không đọc được danh sách giọng (" + r.status + ").");
-      const vs = (await r.json()).voices || [];
-      const opts = vs.map((v) => '<option value="' + v.voice_id + '">' + v.name.replace(/[<&]/g, "") + (v.labels && v.labels.gender ? " · " + v.labels.gender : "") + (v.labels && v.labels.language ? " · " + v.labels.language : "") + "</option>").join("");
+      // gói Free chỉ được dùng giọng có sẵn (premade) qua API, giọng thư viện bị từ chối
+      const vs = ((await r.json()).voices || []).sort((a, b) => (a.category === "premade" ? 0 : 1) - (b.category === "premade" ? 0 : 1));
+      const opts = vs.map((v) => '<option value="' + v.voice_id + '">' + v.name.replace(/[<&]/g, "") + (v.labels && v.labels.gender ? " · " + v.labels.gender : "") + (v.labels && v.labels.language ? " · " + v.labels.language : "") + (v.category === "premade" ? "" : " · cần gói trả phí") + "</option>").join("");
       ["#vMale", "#vFemale", "#vOld"].forEach((id) => { $(id).innerHTML = opts; });
-      const pick = (re) => (vs.find((v) => re.test(JSON.stringify(v.labels || {}) + v.name)) || vs[0] || {}).voice_id;
+      const pick = (re) => (vs.find((v) => v.category === "premade" && re.test(JSON.stringify(v.labels || {}) + v.name)) || vs[0] || {}).voice_id;
       $("#vMale").value = pick(/male(?!.*female)/i); $("#vFemale").value = pick(/female/i); $("#vOld").value = pick(/old|deep|male/i);
       $("#voicesBox").hidden = false; $("#msg").textContent = "Đã tải " + vs.length + " giọng. Chọn giọng rồi bấm Thu giọng.";
     } catch (e) { $("#msg").textContent = e.message; }
