@@ -29,7 +29,7 @@
     }));
   }
   const amb = { name: null, nodes: [], timers: [] };
-  const settings = { volume: 0.8, voice: true, rate: 0.92, amb: 0.6 };
+  const settings = { volume: 0.8, voice: true, rate: 0.92, amb: 0.6, muted: false };
   const ambLevel = () => 0.55 * settings.amb;
   try { Object.assign(settings, JSON.parse(localStorage.getItem("kbs-audio") || "{}")); } catch (e) {}
 
@@ -40,7 +40,7 @@
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
-    master = ctx.createGain(); master.gain.value = settings.volume;
+    master = ctx.createGain(); master.gain.value = settings.muted ? 0 : settings.volume;
     const comp = ctx.createDynamicsCompressor();
     master.connect(comp); comp.connect(ctx.destination);
     sfxBus = ctx.createGain(); sfxBus.connect(master);
@@ -262,9 +262,10 @@
     } else if (name === "heart") {
       drone(0.18); amb.timers.push(setInterval(() => heartbeat(1), 1100));
     } else if (name === "dawn") {
-      const g = gain(0); g.connect(ambBus); g.gain.setTargetAtTime(0.08, now(), 3); amb.nodes.push(g);
-      const lp = filt("lowpass", 1200); lp.connect(g);
-      [220, 277, 330, 440].forEach((f) => { const o = ctx.createOscillator(); o.type = "triangle"; o.frequency.value = f; o.connect(lp); o.start(); amb.nodes.push(o); });
+      // bình minh: mưa tạnh dần, thỉnh thoảng vài nốt chuông gió rất khẽ (không còn hợp âm kéo dài gây ù rè)
+      rain(0.06);
+      const notes = [523.25, 587.33, 659.25, 783.99, 880];
+      amb.timers.push(setInterval(() => { if (Math.random() < 0.55) bell(notes[Math.floor(Math.random() * notes.length)], 2.4, 0.035, 3); }, 3500));
     }
   }
 
@@ -305,7 +306,7 @@
   }
   function speakBrowser(text, opts) {
     return new Promise((resolve) => {
-      if (!window.speechSynthesis || !(viVoice || pickVoice())) {
+      if (settings.muted || !window.speechSynthesis || !(viVoice || pickVoice())) {
         // Không có giọng Việt: chờ theo độ dài câu để phụ đề kịp đọc.
         return setTimeout(resolve, Math.min(9000, 900 + text.length * 55));
       }
@@ -347,7 +348,9 @@
 
   window.KbsAudio = {
     init, play, setAmbience, narrate, setCase, preload, speak, stopSpeech, voiceInfo, settings,
-    setVolume(v) { settings.volume = v; if (master) master.gain.value = v; save(); },
+    setVolume(v) { settings.volume = v; if (master && !settings.muted) master.gain.value = v; save(); },
+    // tắt hẳn mọi âm thanh của game (giọng dẫn, tiếng nền, tiếng động); không ảnh hưởng gọi thoại
+    setMuted(m) { settings.muted = !!m; if (master) master.gain.setTargetAtTime(m ? 0 : settings.volume, now(), 0.05); if (m) { try { speechSynthesis.cancel(); } catch (e) {} } save(); },
     setVoice(on) { settings.voice = on; if (!on) stopSpeech(); save(); },
     setRate(r) { settings.rate = r; save(); },
     setAmb(v) { settings.amb = v; if (ambBus && !curSrc) ambBus.gain.setTargetAtTime(ambLevel(), now(), 0.2); save(); },

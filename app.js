@@ -734,7 +734,7 @@
     const talking = inVoice.filter((p) => !p.muted && p.pid !== PID).length;
     if (top) {
       top.hidden = false;
-      top.textContent = KbsVoice.muted ? "🔇" : "🎙";
+      top.textContent = KbsVoice.muted ? "🎙✕" : "🎙";
       top.classList.toggle("live", !KbsVoice.muted);
       top.title = KbsVoice.muted ? "Micro đang tắt. Bấm để bật (phím M)" : "Micro đang bật. Bấm để tắt (phím M)";
     }
@@ -800,6 +800,9 @@
   $("#nextBtn").onclick = async () => { if (await ask("Chuyển ngay sang vòng sau?")) send({ t: "next" }); };
 
   // âm thanh
+  function muteLabel() { const b = $("#muteAllBtn"); if (b) { const m = KbsAudio.settings.muted; b.innerHTML = m ? '🔇<span class="mute-txt"> Bật tiếng</span>' : '🔈<span class="mute-txt"> Tắt tiếng</span>'; b.classList.toggle("on", m); } }
+  $("#muteAllBtn").onclick = () => { KbsAudio.setMuted(!KbsAudio.settings.muted); muteLabel(); };
+  muteLabel();
   $("#soundBtn").onclick = () => {
     const p = $("#audioPop"); p.hidden = !p.hidden;
     $("#volIn").value = KbsAudio.settings.volume; $("#voiceIn").checked = KbsAudio.settings.voice; $("#rateIn").value = KbsAudio.settings.rate; $("#ambIn").value = KbsAudio.settings.amb;

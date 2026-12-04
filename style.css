@@ -360,3 +360,6 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: 0.01em
 .narr-line.old { font-style: italic; color: #e8b0a0; }
 .narr-line.speaking { opacity: 1; border-left-color: var(--gold, #c9a45c); }
 @media (max-width: 640px) { .narr-line { font-size: 15px; } }
+
+#muteAllBtn.on { background: rgba(168,50,62,.35); border-color: rgba(168,50,62,.7); }
+@media (max-width: 640px) { .mute-txt { display: none; } }
