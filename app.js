@@ -370,7 +370,6 @@
     if (ph.key === "intro") return "<h2>Kịch bản của bạn</h2><p class='muted'>Kịch bản riêng sẽ mở ở vòng sau. Bạn sẽ vào vai <b>" + esc(c.name) + "</b>.</p>";
     return '<div class="script"><div class="head">' + avatar(c.id) + '<div><h2 style="margin:0">' + esc(c.name) + '</h2><div class="muted">' + esc(c.age) + " tuổi · " + esc(c.role) + " · " + esc(c.look) + "</div></div></div>" +
       (c.culprit ? '<p style="font-family:var(--sans);font-size:14px"><span class="seal">BẠN LÀ HUNG THỦ</span> &nbsp;Đừng để ai biết. Hãy đọc kỹ kẽ hở của mình ở đoạn cuối.</p>' : '<p style="font-family:var(--sans);font-size:14px" class="muted">Bạn không phải hung thủ. Nhưng bạn có điều phải giấu.</p>') +
-      '<div class="actions" style="margin-bottom:14px"><button class="btn small" data-act="readScript">🔈 Đọc to kịch bản cho tôi</button><button class="btn small ghost" data-act="stopRead">Dừng đọc</button></div>' +
       c.story.map((p) => "<p>" + esc(p) + "</p>").join("") +
       '<div class="missions"><b>Nhiệm vụ của tôi</b><ul>' + c.missionsText.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div></div>";
   }
