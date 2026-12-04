@@ -61,7 +61,7 @@
           pid = String(msg.pid || "").slice(0, 40); if (!pid) return;
           if (self.conns[pid] && self.conns[pid] !== conn) try { self.conns[pid].close(); } catch (e) {}
           self.conns[pid] = conn;
-          self.h.onHello(pid, msg.name, conn);
+          self.h.onHello(pid, msg.name, conn, msg);
           return;
         }
         if (msg.t === "ping") { try { conn.send({ t: "pong" }); } catch (e) {} return; }
@@ -79,7 +79,7 @@
 
   // ---------- Người chơi ----------
   function Client(code, pid, name, handlers) {
-    this.code = code; this.pid = pid; this.name = name; this.h = handlers; this.closed = false; this.retry = 0;
+    this.code = code; this.pid = pid; this.name = name; this.h = handlers; this.closed = false; this.retry = 0; this.watch = handlers.watch;
     this.outbox = []; this.lastSeen = Date.now();
     const self = this;
     // kiểm tra mạch: 5 giây hỏi một lần, 15 giây không thấy chủ phòng trả lời thì nối lại
@@ -108,7 +108,7 @@
     const timer = setTimeout(() => { if (!conn.open) { try { conn.close(); } catch (e) {} self.scheduleRetry(); } }, 12000);
     conn.on("open", () => {
       clearTimeout(timer); self.retry = 0;
-      conn.send({ t: "hello", pid: self.pid, name: self.name });
+      conn.send({ t: "hello", pid: self.pid, name: self.name, watch: self.watch || undefined });
       self.lastSeen = Date.now();
       // gửi nốt những gì bấm lúc đang mất kết nối
       const q = self.outbox.splice(0); q.forEach((m) => { try { conn.send(m); } catch (e) {} });
@@ -168,7 +168,7 @@
     this.r.on("c2h", (m) => {
       const msg = self.asm.add(m.data); if (!msg || !msg.pid) return;
       const pid = String(msg.pid).slice(0, 40);
-      if (msg.t === "hello") { self.peerOf[pid] = m.peer; delete self.last[pid]; self.h.onHello(pid, msg.name, { pid }); return; }
+      if (msg.t === "hello") { self.peerOf[pid] = m.peer; delete self.last[pid]; self.h.onHello(pid, msg.name, { pid }, msg); return; }
       if (self.peerOf[pid] === m.peer) self.h.onMessage(pid, msg);
     });
     this.r.onPeers((ch) => ch.left.forEach((p) => {
@@ -187,7 +187,7 @@
   RoomHost.prototype.close = function () { try { this.r && this.r.leave(); } catch (e) {} };
 
   function RoomClient(code, pid, name, handlers) {
-    this.code = code; this.pid = pid; this.name = name; this.h = handlers; this.asm = new Assembler(); this.got = false; this.start();
+    this.code = code; this.pid = pid; this.name = name; this.h = handlers; this.watch = handlers.watch; this.asm = new Assembler(); this.got = false; this.start();
   }
   RoomClient.prototype.start = async function () {
     const self = this; this.h.onStatus("connecting");
@@ -207,7 +207,7 @@
       self.hello();
     }, 3000);
   };
-  RoomClient.prototype.hello = function () { this.send({ t: "hello", name: this.name }); };
+  RoomClient.prototype.hello = function () { this.send({ t: "hello", name: this.name, watch: this.watch || undefined }); };
   RoomClient.prototype.send = function (msg) {
     if (!this.r || !this.r.connected()) return false;
     emitBig(this.r, "c2h", {}, JSON.stringify(Object.assign({ pid: this.pid }, msg)));

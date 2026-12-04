@@ -60,7 +60,16 @@
     this.log(name + " đã vào phòng.");
     return { ok: true };
   };
-  E.setOnline = function (pid, on) { const p = this.s.players[pid]; if (p) { p.online = on; if (!on) p.voice = false; } };
+  // người xem: không nhận vai, không tính vào số người chơi, thấy hết mọi thứ, không ai trong bàn thấy họ
+  E.isWatcher = function (pid) { return !!(this.s.watchers && this.s.watchers[pid]); };
+  E.watchJoin = function (pid, name) {
+    const s = this.s; s.watchers = s.watchers || {};
+    if (s.players[pid]) return { ok: false, err: "Máy này đang là người chơi trong phòng." };
+    s.watchers[pid] = { pid, name: String(name || "Người xem").slice(0, 24), online: true };
+    return { ok: true };
+  };
+  E.watcherIds = function () { return Object.keys(this.s.watchers || {}); };
+  E.setOnline = function (pid, on) { if (this.isWatcher(pid)) { this.s.watchers[pid].online = on; return; } const p = this.s.players[pid]; if (p) { p.online = on; if (!on) p.voice = false; } };
   // gọi thoại: chỉ ghi ai đang ở trong kênh thoại, âm thanh đi thẳng giữa các máy
   E.setVoice = function (pid, on, muted) { const p = this.s.players[pid]; if (p) { p.voice = !!on; p.muted = !!muted; } };
 
@@ -316,6 +325,7 @@
 
   // ---------- Góc nhìn riêng cho từng người ----------
   E.viewFor = function (pid) {
+    if (this.isWatcher(pid)) return this.watchView(pid);
     const s = this.s, ph = this.phaseDef(), me = s.players[pid] || null;
     const players = s.order.map((x) => {
       const p = s.players[x];
@@ -343,6 +353,18 @@
       canStart: s.phase < 0 ? this.canStart() : null,
       allowMissing: s.allowMissing, locked: !!s.locked,
     };
+  };
+
+  E.watchView = function (pid) {
+    const s = this.s, v = this.viewFor(null), w = s.watchers[pid];
+    v.me = { pid, name: w.name, charId: null, watch: true };
+    v.watch = true;
+    v.myCards = Object.keys(s.holders);
+    v.holders = Object.assign({}, s.holders);
+    v.allVotes = Object.assign({}, s.votes);
+    v.chat = s.chat.slice(-150);
+    v.search = null; v.hint = null; v.myVote = null;
+    return v;
   };
 
   root.KbsEngine = { createState, Engine };
