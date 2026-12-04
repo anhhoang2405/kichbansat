@@ -87,7 +87,9 @@ case = dict(
       dict(sfx="scream", vfx="flash", say="Mười một giờ ba mươi. Cô Diệp hét lên."),
       dict(say="Ông Thịnh nằm sấp trên sàn thư phòng, trước chiếc két sắt mở hé."),
       dict(sfx="chime1", say="Chiếc đồng hồ quả lắc trong thư phòng dừng ở mười một giờ mười lăm. Bác sĩ Hiền khám dưới ánh nến, và nói: ông chết khoảng mười lăm đến hai mươi phút trước. Người còn ấm."),
-      dict(say="Cây đổ chắn đèo. Công an chỉ lên được khi trời sáng. Trước bình minh, các người phải tìm ra ai đã ra tay. Và kẻ đó, đang ngồi cùng các người."),
+      dict(say="Cây đổ chắn đèo. Công an chỉ lên được khi trời sáng. Trước bình minh, các người phải tìm ra ai đã ra tay."),
+      dict(pause=0.8),
+      dict(say="Và kẻ đó... đang ngồi cùng các người."),
     ],
     "read": [
       dict(sfx="clockStrike", say="Mỗi người hãy tìm một góc khuất, mở kịch bản của mình ra. Đọc một mình. Không ai được nói chuyện."),
@@ -176,6 +178,24 @@ case = dict(
     ],
   ),
 )
+
+# ---- chỉ đạo giọng đọc: mood theo đầu câu; mã file âm thanh cho từng câu ----
+MOODS = [
+  ("Đà Lạt.", "slow"), ("Bữa ăn kết thúc", "slow"), ("Mười giờ năm mươi,", "tense"), ("Cả biệt thự", "slow"),
+  ("Mười giờ năm mươi lăm", "tense"), ("Mười một giờ ba mươi", "shock"), ("Ông Thịnh nằm sấp", "slow"),
+  ("Chiếc đồng hồ quả lắc", "slow"), ("Cây đổ chắn đèo", "slow"), ("Và kẻ đó", "whisper"),
+  ("Mỗi người hãy tìm", "slow"), ("Hãy nhớ", "whisper"), ("Theo lời bác sĩ", "slow"), ("Gần một giờ sáng", "slow"),
+  ("Và khi đó", "whisper"), ("Đến lúc bỏ phiếu", "slow"), ("Trời đã sáng", "calm"), ("Hết giờ khám xét", "tense"),
+]
+for key, lines in case["narration"].items():
+    for i, l in enumerate(lines):
+        if not l.get("say"): continue
+        l["audio"] = key + "-" + str(i)
+        if l.get("voice") == "old": l["mood"] = "old"; continue
+        for pre, mood in MOODS:
+            if l["say"].startswith(pre): l["mood"] = mood
+for i, e in enumerate(case["solution"]["epilogue"]):
+    e["audio"] = "epi-" + str(i); e["mood"] = "slow" if e["who"] == "NV3" else "calm"
 
 js = "// Sinh tự động bởi tools/build_case.py — vụ án mẫu\nwindow.KBS_CASES = window.KBS_CASES || {};\nwindow.KBS_CASES[\"hoa-su\"] = " + json.dumps(case, ensure_ascii=False, indent=1) + ";\n"
 open(OUT, "w").write(js)

@@ -1,6 +1,33 @@
 // Âm thanh tổng hợp bằng Web Audio (không cần file âm thanh) + giọng đọc dẫn truyện.
 (function () {
-  let ctx = null, master, sfxBus, ambBus, noiseBuf;
+  let ctx = null, master, sfxBus, ambBus, voiceBus, noiseBuf;
+  function impulse(sec, decay) {
+    const len = Math.floor(ctx.sampleRate * sec), b = ctx.createBuffer(2, len, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay); }
+    return b;
+  }
+  // ---------- giọng thu sẵn (file mp3 trong audio/<vụ án>/) ----------
+  let voiceBase = null, manifest = {}, curSrc = null; const bufCache = {};
+  function setCase(caseId) {
+    voiceBase = "audio/" + caseId + "/";
+    fetch(voiceBase + "manifest.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : {})).then((m) => { manifest = m || {}; }).catch(() => {});
+  }
+  const hasFile = (id) => !!(id && manifest[id]);
+  function loadBuf(id) {
+    if (!bufCache[id]) bufCache[id] = fetch(voiceBase + id + ".mp3?v=" + manifest[id]).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
+      .then((ab) => new Promise((ok, no) => ctx.decodeAudioData(ab, ok, no))).catch((e) => { delete bufCache[id]; throw e; });
+    return bufCache[id];
+  }
+  function preload(ids) { init(); if (ctx) ids.filter(hasFile).forEach((id) => loadBuf(id).catch(() => {})); }
+  function playFile(id) {
+    return loadBuf(id).then((buf) => new Promise((resolve) => {
+      if (curSrc) try { curSrc.stop(); } catch (e) {}
+      const s = ctx.createBufferSource(); s.buffer = buf; s.connect(voiceBus); curSrc = s;
+      ambBus.gain.setTargetAtTime(0.18, now(), 0.3); // hạ âm nền khi có lời
+      s.onended = () => { if (curSrc === s) { curSrc = null; ambBus.gain.setTargetAtTime(0.55, now(), 0.8); } resolve(); };
+      s.start();
+    }));
+  }
   const amb = { name: null, nodes: [], timers: [] };
   const settings = { volume: 0.8, voice: true, rate: 0.92 };
   try { Object.assign(settings, JSON.parse(localStorage.getItem("kbs-audio") || "{}")); } catch (e) {}
@@ -17,6 +44,12 @@
     master.connect(comp); comp.connect(ctx.destination);
     sfxBus = ctx.createGain(); sfxBus.connect(master);
     ambBus = ctx.createGain(); ambBus.gain.value = 0.55; ambBus.connect(master);
+    // giọng thu sẵn: thêm chút vang phòng gỗ cũ cho có không khí
+    voiceBus = ctx.createGain(); voiceBus.gain.value = 1.15;
+    const warm = ctx.createBiquadFilter(); warm.type = "lowshelf"; warm.frequency.value = 220; warm.gain.value = 3;
+    voiceBus.connect(warm); warm.connect(master);
+    const verb = ctx.createConvolver(); verb.buffer = impulse(2.6, 2.8);
+    const wet = ctx.createGain(); wet.gain.value = 0.28; warm.connect(verb); verb.connect(wet); wet.connect(master);
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0);
     let b = 0;
@@ -216,6 +249,7 @@
   })();
 
   function voiceInfo() {
+    if (Object.keys(manifest).length) return "Giọng dẫn truyện thu sẵn";
     if (claudeTts) return "Giọng Claude";
     if (viVoice) return "Giọng: " + viVoice.name;
     return null;
@@ -225,6 +259,7 @@
     opts = opts || {};
     return new Promise((resolve) => {
       if (!settings.voice || !text) return resolve();
+      if (ctx && hasFile(opts.audio)) { playFile(opts.audio).then(resolve, () => speakBrowser(text, opts).then(resolve)); return; }
       if (claudeTts) {
         claudeTts.speak(text, { language: "vi", voice: opts.voice === "old" ? "rounded" : "glassy", rate: settings.rate })
           .then(resolve, () => { claudeTts = null; speakBrowser(text, opts).then(resolve); });
@@ -241,8 +276,9 @@
       }
       const u = new SpeechSynthesisUtterance(text);
       u.voice = viVoice; u.lang = viVoice.lang;
-      u.rate = settings.rate * (opts.voice === "old" ? 0.88 : 1);
-      u.pitch = opts.voice === "old" ? 0.6 : 0.85;
+      const M = { calm: [1, 0.9], slow: [0.85, 0.8], tense: [1.05, 0.95], shock: [1.12, 1.1], whisper: [0.8, 0.75], old: [0.82, 0.6] }[opts.mood || (opts.voice === "old" ? "old" : "calm")] || [1, 0.9];
+      u.rate = settings.rate * M[0];
+      u.pitch = M[1];
       u.volume = Math.min(1, settings.volume + 0.2);
       let done = false; const fin = () => { if (!done) { done = true; resolve(); } };
       u.onend = fin; u.onerror = fin;
@@ -253,12 +289,14 @@
   function stopSpeech() {
     speakingToken++;
     try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) {}
+    if (curSrc) { try { curSrc.stop(); } catch (e) {} curSrc = null; if (ctx) ambBus.gain.setTargetAtTime(0.55, now(), 0.8); }
     try { claudeTts && claudeTts.stop(); } catch (e) {}
   }
 
   // Đọc một chuỗi lời dẫn có kèm hiệu ứng; onLine(line) để hiển thị phụ đề.
   async function narrate(lines, onLine) {
     init(); stopSpeech(); const tok = ++speakingToken;
+    preload(lines.map((l) => l.audio));
     for (const line of lines) {
       if (tok !== speakingToken) return;
       onLine && onLine(line);
@@ -273,10 +311,10 @@
   function play(name) { init(); if (ctx && SFX[name]) try { SFX[name](); } catch (e) { console.warn(e); } }
 
   window.KbsAudio = {
-    init, play, setAmbience, narrate, speak, stopSpeech, voiceInfo, settings,
+    init, play, setAmbience, narrate, setCase, preload, speak, stopSpeech, voiceInfo, settings,
     setVolume(v) { settings.volume = v; if (master) master.gain.value = v; save(); },
     setVoice(on) { settings.voice = on; if (!on) stopSpeech(); save(); },
     setRate(r) { settings.rate = r; save(); },
-    hasVietnameseVoice() { return !!(claudeTts || viVoice || pickVoice()); },
+    hasVietnameseVoice() { return !!(Object.keys(manifest).length || claudeTts || viVoice || pickVoice()); },
   };
 })();

@@ -174,12 +174,13 @@
     sp.idx++;
     if (sp.idx >= sp.order.length) {
       sp.done = true; this.log("Mọi người đã nói xong. Thảo luận tự do.");
-      this.emit({ to: null, kind: "say", text: "Mọi người đã nói xong. Giờ là thảo luận tự do.", sfx: "turn" });
+      this.emit({ to: null, kind: "say", text: "Mọi người đã nói xong. Giờ là thảo luận tự do.", sfx: "turn", audio: "spot-done" });
       return;
     }
     sp.endsAt = Date.now() + sp.seconds * 1000;
     const pid = sp.order[sp.idx], ch = this.c.characters.find((c) => c.id === this.s.players[pid].charId);
-    this.emit({ to: null, kind: "say", text: (sp.label === "Kết luận" ? "Mời " : "Mời ") + ch.name + ". " + (sp.label === "Kết luận" ? "Một phút để nói kết luận của mình." : "Hãy tự giới thiệu và khai mình đã ở đâu."), sfx: "turn" });
+    const fin = sp.label === "Kết luận";
+    this.emit({ to: null, kind: "say", text: "Mời " + ch.name + ". " + (fin ? "Một phút, để nói kết luận của mình." : "Hãy tự giới thiệu, và khai mình đã ở đâu."), sfx: "turn", audio: (fin ? "call-final-" : "call-intros-") + ch.id, mood: "tense" });
   };
   E.doneSpeaking = function (pid) {
     const sp = this.s.spotlight; if (!sp || sp.done) return;
@@ -251,9 +252,9 @@
     if (!s.hintVotes.includes(pid)) s.hintVotes.push(pid); else s.hintVotes = s.hintVotes.filter((x) => x !== pid);
     const need = Math.floor(this.seated().length / 2) + 1;
     if (s.hintVotes.length >= need) {
-      const h = this.c.hints[s.hintsGiven++]; s.hintVotes = [];
+      const hi = s.hintsGiven++, h = this.c.hints[hi]; s.hintVotes = [];
       this.log("Gợi ý của quản trò: " + h, { kind: "hint" });
-      this.emit({ to: null, kind: "say", text: "Quản trò gợi ý. " + h, sfx: "sting" });
+      this.emit({ to: null, kind: "say", text: "Quản trò gợi ý. " + h, sfx: "sting", audio: "hint-" + hi, mood: "whisper" });
     }
   };
 

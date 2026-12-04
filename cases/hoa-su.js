@@ -583,47 +583,66 @@ window.KBS_CASES["hoa-su"] = {
     "pause": 1.2
    },
    {
-    "say": "Đà Lạt. Đêm Giáng sinh, hai mươi bốn tháng mười hai, năm một nghìn chín trăm chín mươi sáu."
+    "say": "Đà Lạt. Đêm Giáng sinh, hai mươi bốn tháng mười hai, năm một nghìn chín trăm chín mươi sáu.",
+    "audio": "intro-1",
+    "mood": "slow"
    },
    {
-    "say": "Bảy giờ tối, năm người ngồi vào bàn ăn cùng ông Lương Bá Thịnh, chủ đồn điền trà Thịnh Phát, trong biệt thự Hoa Sứ."
+    "say": "Bảy giờ tối, năm người ngồi vào bàn ăn cùng ông Lương Bá Thịnh, chủ đồn điền trà Thịnh Phát, trong biệt thự Hoa Sứ.",
+    "audio": "intro-2"
    },
    {
     "sfx": "glass",
-    "say": "Giữa bữa, ông gõ ly, và nói ba điều."
+    "say": "Giữa bữa, ông gõ ly, và nói ba điều.",
+    "audio": "intro-3"
    },
    {
     "voice": "old",
-    "say": "Chín giờ sáng mai, luật sư Phạm từ Sài Gòn lên. Tôi sẽ lập di chúc mới."
+    "say": "Chín giờ sáng mai, luật sư Phạm từ Sài Gòn lên. Tôi sẽ lập di chúc mới.",
+    "audio": "intro-4",
+    "mood": "old"
    },
    {
     "voice": "old",
-    "say": "Trong nhà này, có người đã phản bội tôi. Có những chuyện từ mười năm trước. Quân, con cũng phải được biết. Sáng mai, mọi chuyện sẽ được nói ra."
+    "say": "Trong nhà này, có người đã phản bội tôi. Có những chuyện từ mười năm trước. Quân, con cũng phải được biết. Sáng mai, mọi chuyện sẽ được nói ra.",
+    "audio": "intro-5",
+    "mood": "old"
    },
    {
     "voice": "old",
-    "say": "Tư. Trước mười một giờ đêm nay, mang cái bình Chu Đậu ở tủ kính hành lang vào thư phòng."
+    "say": "Tư. Trước mười một giờ đêm nay, mang cái bình Chu Đậu ở tủ kính hành lang vào thư phòng.",
+    "audio": "intro-6",
+    "mood": "old"
    },
    {
-    "say": "Bữa ăn kết thúc trong im lặng. Ông Thịnh vào thư phòng, như mọi tối."
+    "say": "Bữa ăn kết thúc trong im lặng. Ông Thịnh vào thư phòng, như mọi tối.",
+    "audio": "intro-7",
+    "mood": "slow"
    },
    {
     "sfx": "rainUp",
-    "say": "Mười giờ mười lăm, mưa trái mùa đổ xuống. Gió rít qua rặng thông."
+    "say": "Mười giờ mười lăm, mưa trái mùa đổ xuống. Gió rít qua rặng thông.",
+    "audio": "intro-8"
    },
    {
     "sfx": "thunder",
     "vfx": "lightning",
-    "say": "Mười giờ năm mươi, một cây thông đổ đè đường dây."
+    "say": "Mười giờ năm mươi, một cây thông đổ đè đường dây.",
+    "audio": "intro-9",
+    "mood": "tense"
    },
    {
     "sfx": "powerDown",
     "vfx": "blackout",
-    "say": "Cả biệt thự chìm vào bóng tối. Điện thoại bàn câm lặng."
+    "say": "Cả biệt thự chìm vào bóng tối. Điện thoại bàn câm lặng.",
+    "audio": "intro-10",
+    "mood": "slow"
    },
    {
     "sfx": "shatter",
-    "say": "Mười giờ năm mươi lăm, dưới nhà vang lên một tiếng đồ vỡ."
+    "say": "Mười giờ năm mươi lăm, dưới nhà vang lên một tiếng đồ vỡ.",
+    "audio": "intro-11",
+    "mood": "tense"
    },
    {
     "pause": 1.5
@@ -631,92 +650,131 @@ window.KBS_CASES["hoa-su"] = {
    {
     "sfx": "scream",
     "vfx": "flash",
-    "say": "Mười một giờ ba mươi. Cô Diệp hét lên."
+    "say": "Mười một giờ ba mươi. Cô Diệp hét lên.",
+    "audio": "intro-13",
+    "mood": "shock"
    },
    {
-    "say": "Ông Thịnh nằm sấp trên sàn thư phòng, trước chiếc két sắt mở hé."
+    "say": "Ông Thịnh nằm sấp trên sàn thư phòng, trước chiếc két sắt mở hé.",
+    "audio": "intro-14",
+    "mood": "slow"
    },
    {
     "sfx": "chime1",
-    "say": "Chiếc đồng hồ quả lắc trong thư phòng dừng ở mười một giờ mười lăm. Bác sĩ Hiền khám dưới ánh nến, và nói: ông chết khoảng mười lăm đến hai mươi phút trước. Người còn ấm."
+    "say": "Chiếc đồng hồ quả lắc trong thư phòng dừng ở mười một giờ mười lăm. Bác sĩ Hiền khám dưới ánh nến, và nói: ông chết khoảng mười lăm đến hai mươi phút trước. Người còn ấm.",
+    "audio": "intro-15",
+    "mood": "slow"
    },
    {
-    "say": "Cây đổ chắn đèo. Công an chỉ lên được khi trời sáng. Trước bình minh, các người phải tìm ra ai đã ra tay. Và kẻ đó, đang ngồi cùng các người."
+    "say": "Cây đổ chắn đèo. Công an chỉ lên được khi trời sáng. Trước bình minh, các người phải tìm ra ai đã ra tay.",
+    "audio": "intro-16",
+    "mood": "slow"
+   },
+   {
+    "pause": 0.8
+   },
+   {
+    "say": "Và kẻ đó... đang ngồi cùng các người.",
+    "audio": "intro-18",
+    "mood": "whisper"
    }
   ],
   "read": [
    {
     "sfx": "clockStrike",
-    "say": "Mỗi người hãy tìm một góc khuất, mở kịch bản của mình ra. Đọc một mình. Không ai được nói chuyện."
+    "say": "Mỗi người hãy tìm một góc khuất, mở kịch bản của mình ra. Đọc một mình. Không ai được nói chuyện.",
+    "audio": "read-0",
+    "mood": "slow"
    },
    {
-    "say": "Hãy nhớ: bạn được phép nói dối. Nhưng không bao giờ được bịa nội dung một manh mối đã công khai."
+    "say": "Hãy nhớ: bạn được phép nói dối. Nhưng không bao giờ được bịa nội dung một manh mối đã công khai.",
+    "audio": "read-1",
+    "mood": "whisper"
    }
   ],
   "intros": [
    {
     "sfx": "fireCrackle",
-    "say": "Mọi người tụ lại bên lò sưởi. Ngọn nến chập chờn. Lần lượt từng người, hãy nói mình là ai, và từ tám giờ rưỡi tới mười một giờ rưỡi, mình đã ở đâu."
+    "say": "Mọi người tụ lại bên lò sưởi. Ngọn nến chập chờn. Lần lượt từng người, hãy nói mình là ai, và từ tám giờ rưỡi tới mười một giờ rưỡi, mình đã ở đâu.",
+    "audio": "intros-0"
    }
   ],
   "search1": [
    {
     "sfx": "thunder",
     "vfx": "lightning",
-    "say": "Theo lời bác sĩ Hiền, ông Thịnh chết lúc mười một giờ mười lăm."
+    "say": "Theo lời bác sĩ Hiền, ông Thịnh chết lúc mười một giờ mười lăm.",
+    "audio": "search1-0",
+    "mood": "slow"
    },
    {
-    "say": "Công an sẽ tới khi trời sáng. Trước đó, các người có thể khám xét căn nhà. Ba điều đầu tiên, ai bước vào thư phòng cũng thấy."
+    "say": "Công an sẽ tới khi trời sáng. Trước đó, các người có thể khám xét căn nhà. Ba điều đầu tiên, ai bước vào thư phòng cũng thấy.",
+    "audio": "search1-1"
    },
    {
     "sfx": "paper",
-    "say": "Thi thể. Chiếc đồng hồ quả lắc. Và ngọn đèn dầu trên bàn. Thẻ hiện trường đã được mở cho cả bàn."
+    "say": "Thi thể. Chiếc đồng hồ quả lắc. Và ngọn đèn dầu trên bàn. Thẻ hiện trường đã được mở cho cả bàn.",
+    "audio": "search1-2"
    },
    {
-    "say": "Mỗi người được lục soát hai lần, ở thư phòng, hành lang đông, ngoài vườn, phòng khách hoặc nhà bếp."
+    "say": "Mỗi người được lục soát hai lần, ở thư phòng, hành lang đông, ngoài vườn, phòng khách hoặc nhà bếp.",
+    "audio": "search1-3"
    }
   ],
   "talk1": [
    {
     "sfx": "clockStrike",
-    "say": "Hết giờ khám xét. Hãy ngồi lại với nhau. Ai đang nói thật, ai đang che giấu điều gì?"
+    "say": "Hết giờ khám xét. Hãy ngồi lại với nhau. Ai đang nói thật, ai đang che giấu điều gì?",
+    "audio": "talk1-0",
+    "mood": "tense"
    }
   ],
   "search2": [
    {
     "sfx": "wind",
-    "say": "Gần một giờ sáng. Mọi người quyết định lật thi thể, để đặt ông lên sofa cho tử tế."
+    "say": "Gần một giờ sáng. Mọi người quyết định lật thi thể, để đặt ông lên sofa cho tử tế.",
+    "audio": "search2-0",
+    "mood": "slow"
    },
    {
     "sfx": "sting",
     "vfx": "flash",
-    "say": "Và khi đó, dưới ngực ông Thịnh, có một thứ rơi ra."
+    "say": "Và khi đó, dưới ngực ông Thịnh, có một thứ rơi ra.",
+    "audio": "search2-1",
+    "mood": "whisper"
    },
    {
     "sfx": "paper",
-    "say": "Ba thẻ mới đã được mở cho cả bàn: thứ dưới ngực nạn nhân, lá thư trong túi áo, và bản nháp di chúc trong ngăn kéo."
+    "say": "Ba thẻ mới đã được mở cho cả bàn: thứ dưới ngực nạn nhân, lá thư trong túi áo, và bản nháp di chúc trong ngăn kéo.",
+    "audio": "search2-2"
    },
    {
     "sfx": "doorCreak",
-    "say": "Các phòng riêng trên tầng hai giờ đã mở. Mỗi người hai lượt. Không ai được lục phòng của chính mình."
+    "say": "Các phòng riêng trên tầng hai giờ đã mở. Mỗi người hai lượt. Không ai được lục phòng của chính mình.",
+    "audio": "search2-3"
    }
   ],
   "talk2": [
    {
     "sfx": "clockStrike",
-    "say": "Trời sắp sáng. Đây là lần thảo luận cuối cùng. Khi còn năm phút, mỗi người sẽ có một phút để nói ra kết luận của mình."
+    "say": "Trời sắp sáng. Đây là lần thảo luận cuối cùng. Khi còn năm phút, mỗi người sẽ có một phút để nói ra kết luận của mình.",
+    "audio": "talk2-0"
    }
   ],
   "vote": [
    {
     "sfx": "heartbeat",
-    "say": "Đến lúc bỏ phiếu. Mỗi người một lá phiếu kín. Ai đã giết ông Lương Bá Thịnh?"
+    "say": "Đến lúc bỏ phiếu. Mỗi người một lá phiếu kín. Ai đã giết ông Lương Bá Thịnh?",
+    "audio": "vote-0",
+    "mood": "slow"
    }
   ],
   "reveal": [
    {
     "sfx": "dawn",
-    "say": "Trời đã sáng. Tiếng xe công an vọng lên từ con đèo."
+    "say": "Trời đã sáng. Tiếng xe công an vọng lên từ con đèo.",
+    "audio": "reveal-0",
+    "mood": "calm"
    }
   ]
  },
@@ -883,23 +941,33 @@ window.KBS_CASES["hoa-su"] = {
   "epilogue": [
    {
     "who": "NV5",
-    "say": "Chú Tư. Ba mươi hai năm trung thành, một lần trộm. Chú bán chiếc bình Chu Đậu để cứu đứa cháu bị bệnh tim, rồi đập vỡ chiếc bình giả lúc mười giờ năm mươi lăm. Nhưng trong bản di chúc mới, ông Thịnh để lại năm cây vàng, cho thằng Bin chữa bệnh. Ông chủ đã biết. Và đã tha thứ."
+    "say": "Chú Tư. Ba mươi hai năm trung thành, một lần trộm. Chú bán chiếc bình Chu Đậu để cứu đứa cháu bị bệnh tim, rồi đập vỡ chiếc bình giả lúc mười giờ năm mươi lăm. Nhưng trong bản di chúc mới, ông Thịnh để lại năm cây vàng, cho thằng Bin chữa bệnh. Ông chủ đã biết. Và đã tha thứ.",
+    "audio": "epi-0",
+    "mood": "calm"
    },
    {
     "who": "NV2",
-    "say": "Bà Lan. Người tình ở Sài Gòn, bốn mươi cây vàng, và một gói thuốc ngủ trong cốc trà gừng. Bà chỉ muốn chồng ngủ say để lấy lại phong bì vàng. Nhưng khi bà gạt đi, anh Thịnh chắc ngủ rồi, đừng làm phiền, bà đã vô tình giữ cánh cửa thư phòng đóng lại cho kẻ giết người."
+    "say": "Bà Lan. Người tình ở Sài Gòn, bốn mươi cây vàng, và một gói thuốc ngủ trong cốc trà gừng. Bà chỉ muốn chồng ngủ say để lấy lại phong bì vàng. Nhưng khi bà gạt đi, anh Thịnh chắc ngủ rồi, đừng làm phiền, bà đã vô tình giữ cánh cửa thư phòng đóng lại cho kẻ giết người.",
+    "audio": "epi-1",
+    "mood": "calm"
    },
    {
     "who": "NV1",
-    "say": "Quân. Nợ cờ bạc, một chữ ký giả, và một cuộc hẹn dưới mưa ở cổng sau. Trên đường về, anh đã đứng dưới cửa sổ thư phòng, và nhìn thấy kẻ giết cha mình qua khe rèm. Anh đã không gõ cửa sổ."
+    "say": "Quân. Nợ cờ bạc, một chữ ký giả, và một cuộc hẹn dưới mưa ở cổng sau. Trên đường về, anh đã đứng dưới cửa sổ thư phòng, và nhìn thấy kẻ giết cha mình qua khe rèm. Anh đã không gõ cửa sổ.",
+    "audio": "epi-2",
+    "mood": "calm"
    },
    {
     "who": "NV4",
-    "say": "Cô Diệp. Tên thật là Nguyễn Ngọc Diệp, con gái người công nhân chết năm 1989. Cô vào nhà kẻ thù để tìm một tờ giấy. Nhưng ông Thịnh biết cô là ai từ lâu. Bản di chúc mới để lại cho cô một phần ba tài sản. Để chuộc lỗi."
+    "say": "Cô Diệp. Tên thật là Nguyễn Ngọc Diệp, con gái người công nhân chết năm 1989. Cô vào nhà kẻ thù để tìm một tờ giấy. Nhưng ông Thịnh biết cô là ai từ lâu. Bản di chúc mới để lại cho cô một phần ba tài sản. Để chuộc lỗi.",
+    "audio": "epi-3",
+    "mood": "calm"
    },
    {
     "who": "NV3",
-    "say": "Và bác sĩ Hiền. Năm 1986, say rượu, ông tiêm nhầm liều gấp mười, và bà Ngân không qua khỏi. Mười năm sau, khi người bạn sắp chết vì ung thư muốn nói ra sự thật, ông nhặt chiếc chặn giấy hình con nghê. Rồi ông vặn kim đồng hồ tới mười một giờ mười lăm, ngồi xuống bên bà Lan, và nói to giờ. Người khám nghiệm tử thi, và đưa ra giờ chết, chính là kẻ giết người."
+    "say": "Và bác sĩ Hiền. Năm 1986, say rượu, ông tiêm nhầm liều gấp mười, và bà Ngân không qua khỏi. Mười năm sau, khi người bạn sắp chết vì ung thư muốn nói ra sự thật, ông nhặt chiếc chặn giấy hình con nghê. Rồi ông vặn kim đồng hồ tới mười một giờ mười lăm, ngồi xuống bên bà Lan, và nói to giờ. Người khám nghiệm tử thi, và đưa ra giờ chết, chính là kẻ giết người.",
+    "audio": "epi-4",
+    "mood": "slow"
    }
   ],
   "debrief": [

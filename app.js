@@ -58,7 +58,7 @@
 
   $("#testSound").onclick = () => {
     unlock(); KbsAudio.play("thunder"); flash();
-    setTimeout(() => KbsAudio.speak("Chào mừng đến biệt thự Hoa Sứ. Đêm nay, sẽ có người phải chết."), 900);
+    setTimeout(() => KbsAudio.speak("Chào mừng đến biệt thự Hoa Sứ. Đêm nay... sẽ có người phải chết.", { audio: "welcome", mood: "whisper" }), 900);
     setTimeout(updateVoiceNote, 300);
   };
   $("#createBtn").onclick = () => {
@@ -179,7 +179,7 @@
   function handleFx(f) {
     if (f.kind === "narrate") { ui.lastNarrKey = f.key; playNarration(f.key); }
     else if (f.kind === "ambience") { KbsAudio.setAmbience(f.name); setRain(f.name); }
-    else if (f.kind === "say") { if (f.sfx) KbsAudio.play(f.sfx); subtitle(f.text); KbsAudio.speak(f.text).then(() => subtitle(null)); }
+    else if (f.kind === "say") { if (f.sfx) KbsAudio.play(f.sfx); subtitle(f.text); KbsAudio.speak(f.text, f).then(() => subtitle(null)); }
     else if (f.kind === "sfx") KbsAudio.play(f.name);
     else if (f.kind === "toast") toast(f.text);
     else if (f.kind === "found") { KbsAudio.play("paper"); ui.newCards.add(f.card); showFound(f.card, f.given); }
@@ -194,7 +194,7 @@
     });
   }
   function playEpilogue() {
-    const lines = CASE.solution.epilogue.map((e, i) => ({ say: e.say, idx: i }));
+    const lines = CASE.solution.epilogue.map((e, i) => ({ say: e.say, idx: i, audio: e.audio, mood: e.mood }));
     KbsAudio.narrate(lines, (line) => {
       ui.epilogueIdx = line ? line.idx : -1;
       document.querySelectorAll(".epi").forEach((el, i) => el.classList.toggle("speaking", i === ui.epilogueIdx));
@@ -501,7 +501,7 @@
     else if (a === "kick") send({ t: "kick", pid: b.dataset.pid });
     else if (a === "ballot") { ui.ballot[b.dataset.q] = b.dataset.v; lastContentKey = ""; render(); }
     else if (a === "submitVote") { if (await ask("Nộp phiếu? Sau khi nộp không sửa được.")) { send({ t: "vote", ballot: ui.ballot }); lastContentKey = ""; } }
-    else if (a === "readScript") { const c = charOf(me().charId); if (c) readLong(c.story); }
+    else if (a === "readScript") { const c = charOf(me().charId); if (c) readLong(c.story, c.id); }
     else if (a === "stopRead") { KbsAudio.stopSpeech(); subtitle(null); }
     else if (a === "epilogue") playEpilogue();
     else if (a === "newGame") { if (await ask("Mở phòng mới? Ván hiện tại sẽ kết thúc.")) { store.del("kbs-host-" + ui.view.code); store.del("kbs-host-last"); try { sessionStorage.clear(); } catch (x) {} location.href = location.pathname + (Q.get("signal") ? "?signal=" + Q.get("signal") + "&dev=1" : ""); } }
@@ -512,7 +512,7 @@
     const id = s.dataset.id, toPid = s.value; s.value = "";
     if (await ask("Đưa thẻ " + id + " cho " + (to && to.charId ? charOf(to.charId).short : "người này") + "?")) send({ t: "give", id, to: toPid });
   });
-  function readLong(paras) { KbsAudio.narrate(paras.map((p) => ({ say: p })), (l) => subtitle(l ? l.say : null)); }
+  function readLong(paras, cid) { KbsAudio.narrate(paras.map((p, i) => ({ say: p, audio: cid ? "story-" + cid + "-" + i : null })), (l) => subtitle(l ? l.say : null)); }
 
   $("#pauseBtn").onclick = () => send({ t: "pause", on: !ui.view.paused });
   $("#addBtn").onclick = () => send({ t: "add" });
@@ -583,6 +583,7 @@
     cx.stroke(); requestAnimationFrame(loop);
   })();
 
+  KbsAudio.setCase(CASE.id);
   renderHome();
   setRain("dark");
   // tải lại trang giữa ván: tự vào lại phòng
