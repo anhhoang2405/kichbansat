@@ -21,20 +21,21 @@ const BASE = "http://127.0.0.1:8080/index.html?signal=127.0.0.1:9000&dev=1";
   const all = [host, ...players];
   for (const p of players) await p.waitForFunction(() => window.__kbs.ui.view && window.__kbs.ui.view.players.length === 3, null, { timeout: 20000 });
   console.log("joined", code);
-  // --- thoại ---
-  for (const p of all) { await p.click("[data-act=voiceJoin]"); await p.waitForTimeout(400); }
+  // --- thoại: vào phòng là tự nối để nghe, mic mặc định tắt ---
   for (const p of all) await p.waitForFunction(() => KbsVoice.connectedCount() === 2, null, { timeout: 30000 });
-  console.log("voice mesh ok");
-  await host.waitForTimeout(1500);
+  console.log("auto listen mesh ok, muted:", await host.evaluate(() => KbsVoice.muted));
+  await host.waitForTimeout(1200);
+  console.log("levels before mic (should be ~0)", JSON.stringify(await host.evaluate(() => KbsVoice.levels)));
+  await players[0].click("#micBtn"); await players[1].keyboard.press("m");
+  await host.waitForTimeout(2500);
   const lv = await host.evaluate(() => KbsVoice.levels);
-  console.log("levels at host", JSON.stringify(lv));
-  await players[0].click("[data-act=voiceMute]"); await host.waitForTimeout(1500);
-  console.log("host sees Lan muted:", await host.evaluate(() => window.__kbs.ui.view.players.find((p) => p.name === "Lan").muted));
+  console.log("levels after Lan+Minh mic on", JSON.stringify(lv));
+  console.log("host view muted flags", JSON.stringify(await host.evaluate(() => window.__kbs.ui.view.players.map((p) => [p.name, p.voice, p.muted]))));
   await host.screenshot({ path: SHOTS + "v1-voice.png" });
-  // người chơi tải lại trang: phải tự nối lại sau khi bấm vào thoại lần nữa
+  await players[0].click("#micBtn"); await host.waitForTimeout(1500);
+  console.log("Lan muted again:", await host.evaluate(() => window.__kbs.ui.view.players.find((p) => p.name === "Lan").muted));
   await players[1].reload(); await players[1].waitForFunction(() => window.__kbs.ui.view && window.__kbs.ui.view.players.length === 3, null, { timeout: 20000 });
-  await players[1].click("[data-act=voiceJoin]");
-  await players[1].waitForFunction(() => KbsVoice.connectedCount() === 2, null, { timeout: 40000 });
+  await players[1].waitForFunction(() => KbsVoice.connectedCount() === 2, null, { timeout: 45000 });
   await host.waitForFunction(() => KbsVoice.connectedCount() === 2, null, { timeout: 20000 });
   console.log("rejoin after reload ok");
   // --- vào game tới vòng lục soát ---

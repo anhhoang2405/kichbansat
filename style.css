@@ -303,3 +303,5 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: 0.01em
 @keyframes pinDrop { 0% { transform: translateY(-40px) rotate(-10deg) scale(1.1); opacity: 0; } 70% { opacity: 1; } 100% { transform: rotate(var(--rot, 0deg)); } }
 .board-empty { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%) rotate(-1deg); background: #f3eee4; color: #6b5c48; padding: 10px 14px; font-size: 13px; max-width: 80%; text-align: center; box-shadow: 2px 6px 12px rgba(0,0,0,0.45); }
 @media (max-width: 560px) { .board { border-width: 6px; } }
+.mic-btn { font-size: 16px; min-width: 40px; }
+.mic-btn.live { background: linear-gradient(180deg, #2f5a33, #1f3d22); border-color: #6f9e6a; box-shadow: 0 0 12px rgba(111,158,106,0.6); }

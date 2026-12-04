@@ -15,6 +15,17 @@
   const charOf = (id) => CASE.characters.find((c) => c.id === id);
   const ALLCARDS = [].concat(CASE.cards.scene, CASE.cards.r1, CASE.cards.twist, CASE.cards.r2);
   const cardOf = (id) => ALLCARDS.find((c) => c.id === id);
+  const cardName = (id) => "Manh mối " + (ALLCARDS.findIndex((c) => c.id === id) + 1);
+  // các đoạn chữ trong kịch bản nhắc mã thẻ (V1-02, T-01…): đổi thành "Manh mối N" cho dễ nhớ
+  (function renameCodes(o) {
+    const re = /(?:[Tt]hẻ\s+)?\b((?:V1|V2|T)-\d{2})\b/g;
+    const fix = (t) => (/^(?:V1|V2|T)-\d{2}$/.test(t) ? t : t.replace(re, (m, id) => (cardOf(id) ? cardName(id) : m)));
+    Object.keys(o).forEach((k) => {
+      const v = o[k];
+      if (typeof v === "string") { if (k !== "id") o[k] = fix(v); }
+      else if (v && typeof v === "object") renameCodes(v);
+    });
+  })(CASE);
 
   // định danh người chơi theo từng tab (để mở nhiều tab thử nghiệm), giữ qua lần tải lại
   let PID = store.sget("kbs-pid");
@@ -358,7 +369,7 @@
   function cardHtml(id, opts) {
     const c = cardOf(id); opts = opts || {};
     const rot = ((id.charCodeAt(id.length - 1) % 5) - 2) * 0.6;
-    let s = '<div class="card ' + (opts.secret ? "secret " : "") + (ui.newCards.has(id) ? "new" : "") + '" style="--rot:' + rot + 'deg"><span class="cid">' + esc(c.id) + (c.star ? " ★" : "") + '</span><span class="cloc">' + esc(c.loc) + "</span><h4>" + esc(c.title) + "</h4><p>" + esc(c.text) + "</p>";
+    let s = '<div class="card ' + (opts.secret ? "secret " : "") + (ui.newCards.has(id) ? "new" : "") + '" style="--rot:' + rot + 'deg"><span class="cid">' + esc(cardName(c.id)) + (c.star ? " ★" : "") + '</span><span class="cloc">' + esc(c.loc) + "</span><h4>" + esc(c.title) + "</h4><p>" + esc(c.text) + "</p>";
     if (opts.by) s += '<div class="by">' + esc(opts.by) + "</div>";
     if (opts.gm) s += '<div class="gm"><b>' + esc(c.kind) + ".</b> " + esc(c.gm) + "</div>";
     if (opts.actions) s += '<div class="card-actions">' + opts.actions + "</div>";
@@ -447,7 +458,7 @@
         if (ph && ph.vote) st.push(p.voted ? "đã bầu" : "…");
         else if (ph && p.ready) st.push("✓");
         if (!p.online) st.push("mất kết nối");
-        if (p.voice && p.online) st.push(p.muted ? '<span class="vic" title="Đang tắt mic">🔇</span>' : '<span class="vic" title="Đang trong phòng thoại">🎙</span>');
+        if (p.voice && p.online && !p.muted) st.push('<span class="vic" title="Đang bật mic">🎙</span>');
         return '<div class="pl ' + (p.online ? "" : "off ") + (spk === p.pid ? "speaking" : "") + '" data-pid="' + esc(p.pid) + '">' + (c ? avatar(c.id) : '<span class="avatar" style="background:#444">?</span>') +
           '<div class="nm">' + (c ? esc(c.name) : "<i class=dim>chưa chọn vai</i>") + "<small>" + esc(p.name) + (p.pid === PID ? " (bạn)" : "") + "</small></div><div class='st'>" + st.join(" ") +
           (isHostMe() && v.phase < 0 && p.pid !== PID ? ' <button class="btn small ghost" data-act="kick" data-pid="' + p.pid + '" title="Mời ra">✕</button>' : "") + "</div></div>";
@@ -540,7 +551,7 @@
         const pinColor = it.secret ? "#3d6fb8" : it.pub.by === "gm" ? "#c9a45c" : ((charOf((playerByPid(it.pub.by) || {}).charId) || {}).color || "#b3242f");
         const isNew = ui.newCards.has(it.card);
         s += '<div class="bi note ' + (it.secret ? "secret " : "") + (isNew ? "new " : "") + (c.star ? "star" : "") + '" data-bid="' + it.id + '" style="--rot:' + rot + 'deg"><i class="pin" style="--pin:' + pinColor + '"></i>' +
-          '<div class="nh"><span class="cid">' + esc(c.id) + (c.star ? " ★" : "") + '</span><span class="cloc">' + esc(c.loc) + "</span></div>" +
+          '<div class="nh"><span class="cid">' + esc(cardName(c.id)) + (c.star ? " ★" : "") + '</span><span class="cloc">' + esc(c.loc) + "</span></div>" +
           "<h4>" + esc(c.title) + "</h4><p>" + esc(c.text) + "</p>" +
           (it.secret ? '<span class="stamp">Chỉ bạn thấy</span>' : '<span class="nb">' + esc(it.pub.by === "gm" ? "Quản trò" : labelPid(it.pub.by)) + "</span>") + "</div>";
       }
@@ -643,7 +654,7 @@
       const c = it.c, p = v.players.find((x) => x.charId === c.id);
       const linked = board.data.links.filter((l) => l[0] === id || l[1] === id).map((l) => (l[0] === id ? l[1] : l[0])).filter((x) => x.indexOf("k:") === 0).map((x) => x.slice(2));
       inner = '<div class="card" style="max-width:440px"><div class="row" style="margin-bottom:8px">' + avatar(c.id) + "<h4 style='margin:0'>" + esc(c.name) + '</h4></div><p class="muted" style="color:#6b5c48">' + esc(c.age) + " tuổi · " + esc(c.role) + "</p><p>Tối nay mặc: " + esc(c.look) + "</p>" + (p ? "<p style='margin-top:6px'>Người chơi: <b>" + esc(p.name) + "</b></p>" : "") +
-        (linked.length ? '<div class="by">Thẻ đang nối dây tới: ' + linked.map(esc).join(", ") + "</div>" : "") + "</div>";
+        (linked.length ? '<div class="by">Thẻ đang nối dây tới: ' + linked.map((x) => esc(cardName(x))).join(", ") + "</div>" : "") + "</div>";
     } else {
       const mine = it.secret || (it.pub && it.pub.holder === PID);
       const actions = it.secret ? '<button data-act="reveal" data-id="' + it.card + '">Công khai cho cả bàn</button>' + giveSel(it.card) : mine ? giveSel(it.card) : "";
@@ -659,43 +670,43 @@
   addEventListener("resize", () => { const el = $("#boardEl"); if (el && ui.view && Math.abs(el.clientWidth - (board.width || 0)) > 30) { lastContentKey = ""; render(); } });
 
   // ================= GỌI THOẠI =================
+  // Vào phòng là tự nghe được cả bàn; micro mặc định tắt, ai muốn nói thì tự bật (nút trên thanh đầu hoặc phím M).
   let voiceSentAt = 0;
   function renderVoice(v) {
-    const box = $("#voicebar"); if (!box) return;
-    if (!KbsVoice.supported()) { box.hidden = true; return; }
-    box.hidden = false;
+    const box = $("#voicebar"), top = $("#micBtn");
+    if (!KbsVoice.supported()) { if (box) box.hidden = true; if (top) top.hidden = true; return; }
+    if (!KbsVoice.on) KbsVoice.join(v.code, PID);
     const inVoice = v.players.filter((p) => p.voice && p.online);
     KbsVoice.setPeers(inVoice.map((p) => p.pid));
-    // máy chủ quên mình (vừa nối lại): báo lại
     const mine = playerByPid(PID);
-    if (KbsVoice.on && mine && (!mine.voice || !!mine.muted !== KbsVoice.muted) && Date.now() - voiceSentAt > 2000) voiceReport();
-    const others = inVoice.filter((p) => p.pid !== PID).length;
-    let html;
-    if (!KbsVoice.on) {
-      html = '<button class="btn small gold" data-act="voiceJoin">🎙 Vào phòng thoại</button><span class="vt">' + (inVoice.length ? inVoice.length + " người đang nói chuyện" : "Nói chuyện trực tiếp, không cần Zalo") + "</span>";
-    } else {
-      const n = KbsVoice.connectedCount();
-      html = '<button class="btn small ' + (KbsVoice.muted ? "" : "live") + '" data-act="voiceMute" title="Phím tắt: M">' + (KbsVoice.muted ? "🔇 Đang tắt mic" : "🎙 Mic đang bật") + '</button><button class="btn small ghost" data-act="voiceLeave">Rời</button><span class="vt">' +
-        (others ? "Đã nối " + n + "/" + others + " người" + (n < others ? ", đang nối…" : "") : "Chờ người khác vào thoại…") + "</span>";
+    if (mine && (!mine.voice || !!mine.muted !== KbsVoice.muted) && Date.now() - voiceSentAt > 2000) voiceReport();
+    const others = inVoice.filter((p) => p.pid !== PID).length, n = KbsVoice.connectedCount();
+    const talking = inVoice.filter((p) => !p.muted && p.pid !== PID).length;
+    if (top) {
+      top.hidden = false;
+      top.textContent = KbsVoice.muted ? "🔇" : "🎙";
+      top.classList.toggle("live", !KbsVoice.muted);
+      top.title = KbsVoice.muted ? "Micro đang tắt. Bấm để bật (phím M)" : "Micro đang bật. Bấm để tắt (phím M)";
     }
+    if (!box) return;
+    box.hidden = false;
+    const html = '<button class="btn small ' + (KbsVoice.muted ? "" : "live") + '" data-act="voiceMute" title="Phím tắt: M">' + (KbsVoice.muted ? "🔇 Mic đang tắt" : "🎙 Mic đang bật") + "</button>" +
+      '<button class="btn small ghost" data-act="voiceDeaf" title="Tắt/bật tiếng người khác">' + (KbsVoice.deaf ? "🔈 Đang tắt loa" : "🔊 Loa") + "</button>" +
+      '<span class="vt">' + (others ? "Đang nghe " + n + "/" + others + " người" + (n < others ? ", đang nối…" : "") + (talking ? " · " + talking + " người bật mic" : "") : "Chờ người khác vào phòng…") + "</span>";
     if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
   }
   function voiceReport() { voiceSentAt = Date.now(); send({ t: "voice", on: KbsVoice.on, muted: KbsVoice.muted }); }
-  async function voiceJoin() {
-    if (!ui.view) return;
-    const ok = await KbsVoice.join(ui.view.code, PID);
-    if (ok) { toast("Đã vào phòng thoại. Nên đeo tai nghe để không bị vọng tiếng."); voiceReport(); }
-  }
   KbsVoice.onChange = () => { if (ui.view) { voiceReport(); renderVoice(ui.view); } };
   KbsVoice.onError = (t) => { if (t === "blocked") toast("Bấm vào trang một lần để nghe được tiếng người khác."); else toast(t); };
   KbsVoice.onLevels = (lv) => {
     document.querySelectorAll("#players .pl[data-pid]").forEach((n) => { n.classList.toggle("talk", (lv[n.dataset.pid] || 0) > 0.12); });
   };
+  $("#micBtn").onclick = () => KbsVoice.toggleMic();
   document.addEventListener("click", () => KbsVoice.resume(), true);
   document.addEventListener("keydown", (e) => {
     if (e.key !== "m" && e.key !== "M") return;
     if (!KbsVoice.on || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName)) return;
-    KbsVoice.setMuted(!KbsVoice.muted);
+    KbsVoice.toggleMic();
   });
 
   // ================= HÀNH ĐỘNG =================
@@ -708,7 +719,7 @@
     else if (a === "start") { const p = $("#paceSel"); send({ t: "start", pace: p ? p.value : 1 }); }
     else if (a === "ready") send({ t: "ready", on: !(playerByPid(PID) || {}).ready });
     else if (a === "search") send({ t: "search", loc: b.dataset.loc });
-    else if (a === "reveal") { if (await ask("Công khai thẻ " + b.dataset.id + " cho cả bàn? Không thể rút lại.")) send({ t: "reveal", id: b.dataset.id }); }
+    else if (a === "reveal") { if (await ask("Công khai " + cardName(b.dataset.id) + " cho cả bàn? Không thể rút lại.")) send({ t: "reveal", id: b.dataset.id }); }
     else if (a === "hint") send({ t: "hint" });
     else if (a === "done") send({ t: "done" });
     else if (a === "kick") send({ t: "kick", pid: b.dataset.pid });
@@ -721,16 +732,15 @@
     else if (a === "boardString") { board.stringMode = !board.stringMode; board.pick = null; b.classList.toggle("on", board.stringMode); $("#boardEl") && $("#boardEl").classList.toggle("stringing", board.stringMode); boardHint(); markPick(); }
     else if (a === "boardReset") { if (await ask("Xếp lại toàn bộ bảng về vị trí ban đầu? Dây nối vẫn giữ nguyên.")) { board.data.pos = {}; saveBoard(); lastContentKey = ""; render(); } }
     else if (a === "boardClear") { if (await ask("Gỡ hết dây đỏ trên bảng?")) { board.data.links = []; saveBoard(); drawStrings(); } }
-    else if (a === "voiceJoin") voiceJoin();
-    else if (a === "voiceMute") { KbsVoice.setMuted(!KbsVoice.muted); }
-    else if (a === "voiceLeave") { KbsVoice.leave(); }
+    else if (a === "voiceMute") KbsVoice.toggleMic();
+    else if (a === "voiceDeaf") KbsVoice.setDeaf(!KbsVoice.deaf);
     else if (a === "newGame") { if (await ask("Mở phòng mới? Ván hiện tại sẽ kết thúc.")) { store.del("kbs-host-" + ui.view.code); store.del("kbs-host-last"); try { sessionStorage.clear(); } catch (x) {} location.href = location.pathname + (Q.get("signal") ? "?signal=" + Q.get("signal") + "&dev=1" : ""); } }
   });
   document.addEventListener("change", async (e) => {
     const s = e.target.closest("select[data-act=give]"); if (!s || !s.value) return;
     const to = playerByPid(s.value);
     const id = s.dataset.id, toPid = s.value; s.value = "";
-    if (await ask("Đưa thẻ " + id + " cho " + (to && to.charId ? charOf(to.charId).short : "người này") + "?")) send({ t: "give", id, to: toPid });
+    if (await ask("Đưa " + cardName(id) + " cho " + (to && to.charId ? charOf(to.charId).short : "người này") + "?")) send({ t: "give", id, to: toPid });
   });
   function readLong(paras, cid) { KbsAudio.narrate(paras.map((p, i) => ({ say: p, audio: cid ? "story-" + cid + "-" + i : null })), (l) => subtitle(l ? l.say : null)); }
 

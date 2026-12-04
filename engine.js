@@ -39,6 +39,11 @@
     this.s.chat.push({ id: this.s.seq++, at: Date.now(), from: opts.from || "gm", to: opts.to || null, toAlso: opts.toAlso || null, text, kind: opts.kind || "gm" });
     if (this.s.chat.length > MAX_CHAT) this.s.chat.splice(0, this.s.chat.length - MAX_CHAT);
   };
+  // tên dễ nhớ cho thẻ: "Manh mối 1, 2, 3…" theo thứ tự trong kịch bản
+  E.cardName = function (id) {
+    if (!this._cardNo) { this._cardNo = {}; [].concat(this.c.cards.scene, this.c.cards.r1, this.c.cards.twist, this.c.cards.r2).forEach((c, i) => (this._cardNo[c.id] = i + 1)); }
+    return "Manh mối " + (this._cardNo[id] || id);
+  };
   E.emit = function (fx) { this.fx.push(fx); };
   E.takeFx = function () { const f = this.fx; this.fx = []; return f; };
 
@@ -100,7 +105,7 @@
     s.searchesUsed = {}; s.hintVotes = []; s.spotlight = null;
     if (ph.reveal) {
       this.c.cards[ph.reveal].forEach((card) => { if (!s.public[card.id]) s.public[card.id] = { by: "gm", at: Date.now() }; });
-      this.log("Quản trò mở " + this.c.cards[ph.reveal].length + " thẻ cho cả bàn: " + this.c.cards[ph.reveal].map((c) => c.id + " " + c.title).join(", ") + ".");
+      this.log("Quản trò mở " + this.c.cards[ph.reveal].length + " thẻ cho cả bàn: " + this.c.cards[ph.reveal].map((c) => this.cardName(c.id) + " (" + c.title + ")").join(", ") + ".");
     }
     if (ph.spotlight && ph.spotlight.startAtRemaining == null) this.startSpotlight();
     this.log("— " + ph.name + " —", { kind: "phase" });
@@ -116,7 +121,7 @@
         s.public[c.id] = { by: "gm", at: Date.now() };
         Object.keys(s.piles.r2).forEach((loc) => { s.piles.r2[loc] = s.piles.r2[loc].filter((x) => x !== c.id); });
       });
-      if (stars.length) this.log("Chưa ai tìm thấy, quản trò công khai: " + stars.map((c) => c.id + " " + c.title).join(", ") + ".");
+      if (stars.length) this.log("Chưa ai tìm thấy, quản trò công khai: " + stars.map((c) => this.cardName(c.id) + " (" + c.title + ")").join(", ") + ".");
     }
     if (ph.vote) this.computeResults();
   };
@@ -226,13 +231,13 @@
     const s = this.s; if (s.holders[id] !== pid || s.public[id]) return;
     s.public[id] = { by: pid, at: Date.now() };
     const card = this.findCard(id);
-    this.log(this.playerLabel(pid) + " công khai thẻ " + id + ": " + card.title + ".", { kind: "reveal" });
+    this.log(this.playerLabel(pid) + " công khai " + this.cardName(id) + ": " + card.title + ".", { kind: "reveal" });
     this.emit({ to: null, kind: "sfx", name: "paper" });
   };
   E.giveCard = function (pid, id, toPid) {
     const s = this.s; if (s.holders[id] !== pid || !s.players[toPid] || toPid === pid) return;
     s.holders[id] = toPid;
-    this.log(this.playerLabel(pid) + " đưa cho " + this.playerLabel(toPid) + " thẻ " + id + ".", { to: toPid, toAlso: pid, kind: "private" });
+    this.log(this.playerLabel(pid) + " đưa cho " + this.playerLabel(toPid) + " " + this.cardName(id) + ".", { to: toPid, toAlso: pid, kind: "private" });
     this.emit({ to: toPid, kind: "found", card: id, given: true });
   };
   E.findCard = function (id) {
