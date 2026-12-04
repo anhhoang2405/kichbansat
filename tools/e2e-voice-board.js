@@ -46,6 +46,16 @@ const BASE = "http://127.0.0.1:8080/index.html?signal=127.0.0.1:9000&dev=1";
   const ready = async () => { for (const p of all) { const b = await p.$("[data-act=ready]"); const r = await p.evaluate(() => { const v = window.__kbs.ui.view; return v.players.find((x) => x.pid === v.me.pid).ready; }); if (b && !r) await b.click(); await p.waitForTimeout(150); } await host.waitForTimeout(900); };
   for (let k = 0; k < 6; k++) { const ph = await host.evaluate(() => window.__kbs.ui.view.phase); if (ph === 3) break; await ready(); }
   console.log("phase", await host.evaluate(() => window.__kbs.ui.view.phase));
+  await host.click("[data-tab=search]"); await host.waitForTimeout(500);
+  await host.screenshot({ path: SHOTS + "m1-search-map.png", fullPage: true });
+  await players[1].click("[data-tab=search]"); await players[1].waitForTimeout(500);
+  await players[1].screenshot({ path: SHOTS + "m3-search-mobile.png", fullPage: true });
+  await host.click("[data-tab=story]"); await host.waitForTimeout(500);
+  await host.screenshot({ path: SHOTS + "m2-story-map.png", fullPage: true });
+  await host.click("[data-tab=search]"); await host.waitForTimeout(300);
+  await host.click('.map [data-loc="Thư phòng"]'); await host.waitForTimeout(600);
+  console.log("map click searched:", await host.evaluate(() => window.__kbs.ui.view.search.left));
+  const cf = await host.$("#closeFound"); if (cf) await cf.click();
   for (const p of all) { for (let t = 0; t < 2; t++) { const b = await p.$("button.loc:not([disabled])"); if (b) { await b.click(); await p.waitForTimeout(500); const c = await p.$("#closeFound"); if (c) await c.click(); } } }
   // công khai 1 thẻ
   await host.click("[data-tab=clues]"); await host.waitForTimeout(600);

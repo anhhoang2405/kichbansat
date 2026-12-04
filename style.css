@@ -316,3 +316,35 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 600; letter-spacing: 0.01em
 .bi.suspect .photo.pic { background-size: cover; background-position: center 25%; filter: sepia(0.25) contrast(1.05); }
 .bi.suspect .photo.pic::after { display: none; }
 .story-img { display: block; width: 100%; max-height: 420px; object-fit: cover; border-radius: 8px; margin: 6px 0 16px; box-shadow: 0 8px 26px rgba(0,0,0,0.5); filter: sepia(0.1); }
+
+/* ---------- sơ đồ biệt thự ---------- */
+.maps { display: grid; grid-template-columns: 1.3fr 1fr; gap: 12px; margin: 10px 0 8px; }
+.map-wrap { background: #e9dfc8; border-radius: 6px; padding: 6px; box-shadow: inset 0 0 30px rgba(120,80,30,0.25), 0 6px 18px rgba(0,0,0,0.45);
+  background-image: linear-gradient(rgba(60,90,140,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(60,90,140,0.08) 1px, transparent 1px); background-size: 20px 20px; }
+.map { display: block; width: 100%; height: auto; font-family: var(--sans); }
+.map .box { fill: rgba(255,250,238,0.55); stroke: #2a221a; stroke-width: 3; }
+.map .corr .box { fill: rgba(210,195,165,0.5); stroke-width: 2; }
+.map .garden .box { fill: rgba(110,140,90,0.18); stroke: #556b45; stroke-width: 1.5; stroke-dasharray: 6 5; }
+.map .lbl { font-size: 18px; font-weight: 700; fill: #2a221a; text-anchor: middle; font-family: var(--serif); }
+.map .lbl.sm { font-size: 13.5px; }
+.map .note { font-size: 11px; fill: #6b5c48; text-anchor: middle; font-style: italic; }
+.map .cnt { font-size: 12.5px; fill: #7a1d22; text-anchor: middle; font-weight: 600; }
+.map .flr { font-size: 15px; font-weight: 700; letter-spacing: 0.2em; fill: #7a1d22; }
+.map .compass { font-size: 11px; fill: #6b5c48; }
+.map .obj { fill: #8b6b4a; stroke: #2a221a; stroke-width: 1; }
+.map .obj-l { fill: rgba(139,107,74,0.18); stroke: #6b5c48; stroke-width: 1; }
+.map .thin { stroke: #6b5c48; stroke-width: 1; }
+.map .tree { fill: #4f6b3c; }
+.map .win { stroke: #4a7bb0; stroke-width: 5; }
+.map .door { stroke: #e9dfc8; stroke-width: 6; }
+.map .gate { stroke: #2a221a; stroke-width: 4; stroke-dasharray: 4 3; }
+.map .unk { fill: rgba(42,34,26,0.12); stroke: #6b5c48; stroke-dasharray: 4 4; }
+.map .room.open { cursor: pointer; }
+.map .room.open .box { fill: rgba(201,164,92,0.45); stroke: #7a1d22; }
+.map .room.open:hover .box, .map .room.open:focus .box { fill: rgba(201,120,60,0.55); outline: none; }
+.map .room.empty .box { fill: rgba(60,50,40,0.18); }
+.map .room.blocked .box { fill: rgba(122,29,34,0.12); stroke-dasharray: 6 4; }
+.map-legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--muted); margin-bottom: 14px; align-items: center; }
+.map-legend .sw { display: inline-block; width: 14px; height: 10px; border: 1.5px solid #2a221a; margin-right: 5px; vertical-align: -1px; }
+.room-sw { background: #f5efe0; } .open-sw { background: #d9b36e; } .empty-sw { background: #9d9282; }
+@media (max-width: 700px) { .maps { grid-template-columns: 1fr; } }

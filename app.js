@@ -403,9 +403,14 @@
     return s;
   }
 
+  // vị trí các phòng tầng 2 là manh mối: chỉ hiện đầy đủ khi thẻ đó đã công khai hoặc mình đang giữ
+  const mapDetail = (v) => !!(v && (v.publicCards.some((p) => p.id === "V2-12") || v.myCards.includes("V2-12")));
   function searchHtml(v) {
     const S = v.search; if (!S) return "<p class='muted'>Vòng này không lục soát.</p>";
     let s = "<h2>Lục soát</h2><p class='muted'>Bạn còn <b style='color:var(--gold)'>" + S.left + "/" + S.per + "</b> lượt. Mỗi lượt rút thẻ trên cùng ở địa điểm bạn chọn. Thẻ rút được chỉ mình bạn thấy cho tới khi bạn công khai.</p>";
+    const state = {}, left = {};
+    S.locs.forEach((L) => { state[L.loc] = L.blocked ? "blocked" : L.left > 0 && S.left > 0 ? "open" : "empty"; left[L.loc] = L.left; });
+    s += KbsMap.html({ state, left, detail2: mapDetail(v) });
     s += '<div class="locs">' + S.locs.map((L) => '<button class="loc" data-act="search" data-loc="' + esc(L.loc) + '" ' + (S.left <= 0 || L.left <= 0 || L.blocked ? "disabled" : "") + "><b>" + esc(L.loc) + "</b><span>" + (L.blocked ? "Phòng của bạn, không được lục" : L.left ? "Còn " + L.left + " thứ chưa ai động tới" : "Đã bị lục sạch") + "</span></button>").join("") + "</div>";
     return s;
   }
@@ -448,6 +453,7 @@
 
   function storyHtml(v, ph) {
     let s = (img("cover") ? '<img class="story-img" src="' + img("cover") + '" alt="">' : "") + "<h2>" + esc(CASE.title) + "</h2>" + CASE.intro.map((p, i) => (i === 1 && img("dinner") ? '<img class="story-img" src="' + img("dinner") + '" alt="">' : i === 3 && img("study") ? '<img class="story-img" src="' + img("study") + '" alt="">' : "") + '<p style="font-family:var(--serif);font-size:16px;line-height:1.75">' + esc(p) + "</p>").join("");
+    s += '<h3 style="margin-top:20px">Sơ đồ biệt thự</h3>' + KbsMap.html({ detail2: mapDetail(v) });
     s += '<h3 style="margin-top:20px">Các nhân vật</h3><div class="char-grid">' + CASE.characters.map((c) => {
       const p = v.players.find((x) => x.charId === c.id);
       return '<div class="char"><div class="row">' + avatar(c.id) + "<h3>" + esc(c.name) + '</h3></div><div class="role">' + esc(c.age) + " tuổi · " + esc(c.role) + '</div><div class="look">Tối nay mặc: ' + esc(c.look) + "</div>" + (p ? '<div class="dim" style="font-size:13px">Người chơi: ' + esc(p.name) + "</div>" : "") + "</div>";
