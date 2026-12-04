@@ -296,6 +296,24 @@ window.KBS_CASES["hoa-su"] = {
     "text": "Trong sọt rác cạnh lò sưởi phòng khách có một gói giấy nhỏ vo tròn, còn dính bột trắng. Giấy in tên một nhà thuốc ở Đà Lạt và dòng \"Đơn của bà Hà Thu Lan\".",
     "kind": "Nhiễu",
     "gm": "Lan bỏ thuốc ngủ vào trà gừng lúc 22:00 khi đi ngang phòng khách. Thuốc làm ông Thịnh buồn ngủ, không phải thứ giết ông."
+   },
+   {
+    "id": "V1-15",
+    "star": false,
+    "loc": "Hành lang đông",
+    "title": "Tủ kính",
+    "kind": "Động cơ",
+    "text": "Tủ kính ở hành lang đông còn một chỗ trống trên đế gỗ, tấm nhãn đồng ghi \"Bình men lam Chu Đậu, thế kỷ 15\". Chốt tủ có vết cạy cũ đã được đánh xi che lại. Lớp bụi dưới đế bình mỏng hơn hẳn các ngăn khác, như chiếc bình từng bị nhấc ra rồi đặt cái khác vào.",
+    "gm": "Bình thật đã bị đánh tráo từ lâu. Cùng mảnh \"Bát Tràng 1993\" chỉ về bí mật của Tư."
+   },
+   {
+    "id": "V1-16",
+    "star": false,
+    "loc": "Bếp",
+    "title": "Hai chiếc chén",
+    "kind": "Hỗ trợ",
+    "text": "Trên bàn bếp có ấm nước gần cạn và hai chiếc chén: một chén nước gừng còn vết son môi nhạt, một chén rượu thuốc. Hai chiếc ghế kéo sát nhau cạnh bếp lò. Cây nến trên bàn cháy dở, sáp chảy thành vệt dài.",
+    "gm": "Diệp và Tư ngồi cùng nhau trong bếp từ 22:38 đến 22:47, làm chứng cho nhau đúng lúc án mạng xảy ra."
    }
   ],
   "twist": [
