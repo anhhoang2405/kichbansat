@@ -71,17 +71,17 @@
   };
   // chủ phòng chuyển người chơi thành người xem (và ngược lại), chỉ ở phòng chờ
   E.makeWatcher = function (pid) {
-    const s = this.s, p = s.players[pid]; if (s.phase >= 0 || !p || pid === s.hostPid) return;
+    const s = this.s, p = s.players[pid]; if (s.phase >= 0 || !p) return;
     delete s.players[pid]; s.order = s.order.filter((x) => x !== pid);
     (s.watchers = s.watchers || {})[pid] = { pid, name: p.name, online: p.online, secret: false };
-    this.log(p.name + " được chủ phòng chuyển sang làm người xem.");
+    this.log(pid === s.hostPid ? "Chủ phòng " + p.name + " chỉ xem ván này, không nhận vai." : p.name + " được chủ phòng chuyển sang làm người xem.");
   };
   E.makePlayer = function (pid) {
     const s = this.s, w = s.watchers && s.watchers[pid]; if (s.phase >= 0 || !w || w.secret) return { ok: false };
     if (s.order.length >= this.c.players + 3) return { ok: false, err: "Phòng đã đầy." };
     delete s.watchers[pid];
     s.players[pid] = { pid, name: w.name, charId: null, online: w.online, ready: false }; s.order.push(pid);
-    this.log(w.name + " được chủ phòng cho vào chơi.");
+    this.log(pid === s.hostPid ? "Chủ phòng " + w.name + " vào chơi." : w.name + " được chủ phòng cho vào chơi.");
     return { ok: true };
   };
   E.watcherIds = function () { return Object.keys(this.s.watchers || {}); };

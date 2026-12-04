@@ -142,13 +142,13 @@
   }
   function resumeHost(code) {
     const st = store.get("kbs-host-" + code, null); if (!st) return;
-    startHost(code, st.players[st.hostPid].name, st);
+    startHost(code, (st.players[st.hostPid] || (st.watchers || {})[st.hostPid] || {}).name || "Chủ phòng", st);
     toast("Đã khôi phục phòng " + code + ". Người chơi sẽ tự kết nối lại.");
   }
 
   function hostAction(pid, msg) {
     const isHost = pid === engine.s.hostPid;
-    if (engine.isWatcher(pid)) return; // người xem chỉ xem, không thao tác được gì
+    if (engine.isWatcher(pid) && !(isHost && ["start", "allowMissing", "lock", "shuffle", "pause", "add", "next", "kick", "toWatch", "toPlay", "done"].includes(msg.t))) return; // người xem chỉ xem; riêng chủ phòng vẫn điều khiển ván
     switch (msg.t) {
       case "toWatch": if (isHost) engine.makeWatcher(msg.pid); break;
       case "toPlay": if (isHost) { const r = engine.makePlayer(msg.pid); if (r.err) engine.emit({ to: pid, kind: "toast", text: r.err }); } break;
@@ -393,7 +393,7 @@
 
   function lobbyHtml(v) {
     if (v.watch) {
-      return "<h2>👁 Bạn đang xem phòng " + esc(v.code) + "</h2><p class='muted'>Bạn không nhận vai và không tính vào số người chơi. " + (v.me.secret ? "Người chơi không thấy bạn trong danh sách." : "Chủ phòng đã chuyển bạn thành người xem.") + " Khi ván bắt đầu, bạn sẽ đọc được kịch bản của mọi vai, thấy mọi thẻ ai đang giữ, mọi tin nhắn riêng và phiếu bầu của từng người.</p>" +
+      return (isHostMe() ? hostPanel(v) : "") + "<h2>👁 Bạn đang xem phòng " + esc(v.code) + "</h2><p class='muted'>Bạn không nhận vai và không tính vào số người chơi. " + (v.me.secret ? "Người chơi không thấy bạn trong danh sách." : isHostMe() ? "Bạn vẫn là chủ phòng: bắt đầu ván, chuyển vòng, tạm dừng như bình thường." : "Chủ phòng đã chuyển bạn thành người xem.") + " Khi ván bắt đầu, bạn sẽ đọc được kịch bản của mọi vai, thấy mọi thẻ ai đang giữ, mọi tin nhắn riêng và phiếu bầu của từng người.</p>" +
         '<div class="char-grid">' + CASE.characters.map((c) => { const h = v.players.find((p) => p.charId === c.id); return '<div class="char"><div class="row">' + avatar(c.id) + "<h3>" + esc(c.name) + '</h3></div><div class="role">' + esc(c.role) + '</div><div class="dim" style="font-size:13px">' + (h ? "Người chơi: " + esc(h.name) : "Chưa ai chọn") + "</div></div>"; }).join("") + "</div>";
     }
     const mine = me().charId;
@@ -406,19 +406,23 @@
         (holder ? '<div class="dim" style="font-size:13px">' + (isMine ? "Bạn đã chọn" : "Đã có " + esc(holder.name)) + "</div>" : "") +
         '<div class="actions">' + (isMine ? '<button class="btn small" data-act="pick" data-id="">Bỏ chọn</button>' : !holder ? '<button class="btn small gold" data-act="pick" data-id="' + c.id + '">Chọn vai này</button>' : "") + "</div></div>";
     }).join("") + "</div>";
-    if (isHostMe()) {
-      s += '<div class="panel" style="padding:16px;margin-top:18px;background:rgba(0,0,0,.25)"><h3>Bạn là chủ phòng</h3>' +
+    if (isHostMe()) s += hostPanel(v);
+    else s += '<p class="muted" style="margin-top:18px">Chờ chủ phòng bắt đầu ván chơi…</p>';
+    s += '<h3 style="margin-top:22px">Luật chơi</h3><ul class="muted">' + CASE.rules.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>";
+    return s;
+  }
+
+  function hostPanel(v) {
+    const chk = v.canStart || { ok: false };
+      return '<div class="panel" style="padding:16px;margin-top:18px;background:rgba(0,0,0,.25)"><h3>Bạn là chủ phòng</h3>' +
         '<div class="actions"><button class="btn small" data-act="shuffle">Chia vai ngẫu nhiên</button>' +
         '<label class="row" style="gap:6px;font-size:13px">Nhịp chơi <select id="paceSel" class="input" style="width:auto;padding:5px">' +
         '<option value="1">Chuẩn (~150 phút)</option><option value="0.6">Nhanh (~90 phút)</option><option value="0.4">Rất nhanh (~60 phút)</option>' + (DEV ? '<option value="0.03">Thử máy (~5 phút)</option>' : "") + "</select></label>" +
         '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="allowMissing" ' + (v.allowMissing ? "checked" : "") + "> Cho phép chơi thiếu người (thử nghiệm)</label>" +
         '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="lock" ' + (v.locked ? "checked" : "") + "> 🔒 Khóa phòng (đủ người rồi thì khóa, người lạ có mã cũng không vào được)</label></div>" +
-        '<p class="dim" style="font-size:12px">Ở danh sách người chơi: bấm 👁 để chuyển ai đó thành người xem (không nhận vai, thấy được mọi thứ), bấm ✕ để mời ra khỏi phòng.</p>' +
+        '<div class="actions"><button class="btn small" data-act="' + (v.watch ? "toPlay" : "toWatch") + '" data-pid="' + PID + '">' + (v.watch ? "🎭 Tôi vào chơi" : "👁 Tôi chỉ xem, không nhận vai") + '</button></div><p class="dim" style="font-size:12px">Ở danh sách người chơi: bấm 👁 để chuyển ai đó thành người xem (không nhận vai, thấy được mọi thứ), bấm ✕ để mời ra khỏi phòng.</p>' +
         '<div class="actions" style="margin-top:12px"><button class="btn primary" data-act="start" ' + (chk.ok ? "" : "disabled") + ">Bắt đầu ván chơi</button><span class='muted' style='font-size:13px'>" + esc(chk.ok ? "Mọi thứ đã sẵn sàng." : chk.why || "") + "</span></div>" +
         '<p class="dim" style="font-size:12px;margin-bottom:0">Máy của bạn là quản trò: đừng đóng tab trong lúc chơi. Nếu lỡ tải lại trang, bấm "Tiếp tục làm chủ phòng" ở trang chủ.</p></div>';
-    } else s += '<p class="muted" style="margin-top:18px">Chờ chủ phòng bắt đầu ván chơi…</p>';
-    s += '<h3 style="margin-top:22px">Luật chơi</h3><ul class="muted">' + CASE.rules.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>";
-    return s;
   }
 
   function scriptHtml(v, ph) {
@@ -552,7 +556,7 @@
 
   function renderPlayers(v) {
     const spk = v.spotlight ? v.spotlight.pid : null;
-    const plEl = $("#players"), plHtml = '' + (v.watch ? '<div class="watch-pill">👁 Bạn đang xem' + (v.me.secret ? ". Người chơi không thấy bạn." : " theo phân công của chủ phòng.") + "</div>" : "") + '<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Người chơi</b><span class="dim" style="font-size:12px">' + v.players.filter((p) => p.online).length + " trực tuyến</span></div>" +
+    const plEl = $("#players"), plHtml = '' + (v.watch ? '<div class="watch-pill">👁 Bạn đang xem' + (v.me.secret ? ". Người chơi không thấy bạn." : isHostMe() ? " và vẫn điều khiển ván." : " theo phân công của chủ phòng.") + "</div>" : "") + '<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Người chơi</b><span class="dim" style="font-size:12px">' + v.players.filter((p) => p.online).length + " trực tuyến</span></div>" +
       v.players.map((p) => {
         const c = charOf(p.charId);
         const ph = v.phase >= 0 ? CASE.phases[v.phase] : null;
