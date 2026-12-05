@@ -43,7 +43,9 @@
     view: null, receivedAt: 0, tab: null, lastPhase: null, seenCards: new Set(), newCards: new Set(),
     status: "", ballot: {}, lastNarrKey: null, chatSeen: 0, epilogueIdx: -1,
   };
-  let host = null, engine = null, client = null, hostTimer = null;
+  let host = null, engine = null, client = null, hostTimer = null, hostingBeat = null;
+  const TAB = Math.random().toString(36).slice(2, 8);
+  addEventListener("pagehide", () => { const h = store.get("kbs-hosting", null); if (h && h.tab === TAB) store.del("kbs-hosting"); });
 
   // ảnh minh họa: images/<vụ án>/<mã>.webp, danh sách ảnh đang có nằm trong manifest.json (thiếu ảnh thì giao diện vẫn chạy)
   const IMG = { have: {} };
@@ -89,7 +91,10 @@
     setTimeout(updateVoiceNote, 300);
   };
   $("#createBtn").onclick = () => {
-    const name = needName(); if (!name) return; unlock();
+    const name = needName(); if (!name) return;
+    const h = store.get("kbs-hosting", null);
+    if (h && h.code && Date.now() - h.at < 15000) { $("#homeErr").textContent = "Máy này đang làm chủ phòng " + h.code + " ở một tab khác. Mỗi máy chỉ mở được 1 phòng: quay lại tab đó, hoặc tắt tab đó rồi tạo phòng mới."; return; }
+    unlock();
     startHost(KbsNet.randomCode(), name);
   };
   $("#joinBtn").onclick = () => {
@@ -121,6 +126,7 @@
         setStatus("bad"); toast("Mất kết nối tới dịch vụ kết nối, đang thử lại…");
       },
       onHello(pid, pname, conn, hello) {
+        delete lastView[pid]; if (!engine) return;
         if (hello && hello.watch) {
           sha256(hello.watch).then((h) => {
             const r = h === WATCH_HASH ? engine.watchJoin(pid, pname) : { ok: false, err: "Mã người xem không đúng." };
@@ -143,11 +149,23 @@
         // người vào lại giữa chừng: phát lại âm nền của vòng hiện tại
         const ph = engine.phaseDef(); if (ph) host.send(pid, { t: "fx", fx: { kind: "ambience", name: ph.ambience } });
       },
-      onLeave(pid) { engine.setOnline(pid, false); hostSync(); },
+      onLeave(pid) { delete lastView[pid]; if (!engine) return; engine.setOnline(pid, false); hostSync(); },
       onMessage(pid, msg) { hostAction(pid, msg); },
     });
     clearInterval(hostTimer);
-    hostTimer = setInterval(() => { if (engine.tick()) hostSync(); }, 1000);
+    let aloneSince = Date.now();
+    hostTimer = setInterval(() => {
+      if (!engine) return;
+      if (engine.tick()) hostSync();
+      // phòng chờ không có ai khác suốt 15 phút: tự đóng cho đỡ rác danh sách
+      const st = engine.s, others = st.order.filter((x) => x !== PID && st.players[x].online).length + Object.values(st.watchers || {}).filter((w) => w.pid !== PID && w.online && !w.secret).length;
+      if (st.phase >= 0 || others) aloneSince = Date.now();
+      else if (Date.now() - aloneSince > 15 * 60e3) closeRoomByAdmin("Phòng " + st.code + " đã tự đóng vì để trống quá 15 phút.");
+    }, 1000);
+    // mỗi máy chỉ làm chủ 1 phòng một lúc
+    clearInterval(hostingBeat);
+    const beat = () => store.set("kbs-hosting", { code, at: Date.now(), tab: TAB });
+    beat(); hostingBeat = setInterval(beat, 5000);
     startBossLink();
     window.addEventListener("beforeunload", (e) => { if (engine && engine.s.phase >= 0 && !(engine.phaseDef() || {}).final) { e.preventDefault(); e.returnValue = ""; } });
   }
@@ -159,7 +177,7 @@
 
   function hostAction(pid, msg) {
     const isHost = engine.isBoss(pid); // chủ phòng hoặc quản lý
-    if (engine.isWatcher(pid) && !(isHost && ["start", "allowMissing", "lock", "shuffle", "pause", "add", "next", "kick", "muteP", "announce", "toWatch", "toPlay", "done", "chat", "voice"].includes(msg.t))) return; // người xem chỉ xem; riêng chủ phòng vẫn điều khiển ván
+    if (engine.isWatcher(pid) && msg.t !== "voice" && !(isHost && ["start", "allowMissing", "lock", "shuffle", "pause", "add", "next", "kick", "muteP", "announce", "toWatch", "toPlay", "done", "chat", "voice"].includes(msg.t))) return; // người xem chỉ xem; riêng chủ phòng vẫn điều khiển ván
     switch (msg.t) {
       case "toWatch": if (isHost) engine.makeWatcher(msg.pid); break;
       case "toPlay": if (isHost) { const r = engine.makePlayer(msg.pid); if (r.err) engine.emit({ to: pid, kind: "toast", text: r.err }); } break;
@@ -233,9 +251,10 @@
     boss.timer = setInterval(tryLink, 15000); setTimeout(tryLink, 2000);
   }
   // quản lý đóng phòng: mời mọi người ra, xóa phòng khỏi máy này, về trang chủ
-  function closeRoomByAdmin() {
+  function closeRoomByAdmin(reason) {
     if (!engine) return;
-    const text = "Quản lý đã đóng phòng " + engine.s.code + ".", code = engine.s.code;
+    const code = engine.s.code, text = reason || "Quản lý đã đóng phòng " + code + ".";
+    clearInterval(hostingBeat); store.del("kbs-hosting");
     Object.keys(host.conns || {}).forEach((pid) => host.reject(host.conns[pid], text));
     try { boss.conn && boss.conn.send({ t: "closed", code }); } catch (e) {}
     clearInterval(hostTimer); clearInterval(boss.timer);
@@ -260,8 +279,13 @@
     boss.last = j; boss.sentAt = Date.now();
     try { c.send({ t: "room", info }); } catch (e) {}
   }
+  // chỉ gửi lại góc nhìn khi có thay đổi, đỡ nghẽn mạng máy chủ phòng khi đông người
+  const lastView = {};
   function deliver(pid, msg) {
-    if (pid === PID) onMessage(msg); else host && host.send(pid, msg);
+    if (pid === PID) { onMessage(msg); return; }
+    if (!host) return;
+    if (msg.t === "view") { const j = JSON.stringify(msg.view); if (lastView[pid] === j) return; lastView[pid] = j; }
+    host.send(pid, msg);
   }
 
   // ================= NGƯỜI CHƠI =================
