@@ -116,7 +116,7 @@
       const host = i.players.find((p) => p.host) || i.watchers.find((w) => w.host) || {};
       return '<div class="panel room' + (r.gone ? " gone" : "") + '">' +
         "<h3><span>Phòng " + esc(i.code) + "</span><span class='tag'>" + (r.gone ? "mất liên lạc" : esc(i.phaseName) + (playing ? " · " + (i.phase + 1) + "/" + i.total : "")) + "</span></h3>" +
-        '<div class="dim" style="font-size:13px;margin:4px 0 8px">' + esc(i.title) + " · chủ phòng: " + esc(host.name || "?") + (left ? " · còn " + left : "") + (i.paused ? " · ⏸ đang dừng" : "") + (i.locked ? " · 🔒 đã khóa" : "") + "</div>" +
+        '<div class="dim" style="font-size:13px;margin:4px 0 8px">' + esc(i.title) + " · chủ phòng: " + esc(host.name || "?") + (i.owner ? " · tạo bởi " + esc(i.owner.name) + " (" + esc(i.owner.email) + ")" : "") + (left ? " · còn " + left : "") + (i.paused ? " · ⏸ đang dừng" : "") + (i.locked ? " · 🔒 đã khóa" : "") + "</div>" +
         (r.gone ? "" :
         '<div class="actions" style="gap:6px;margin-bottom:8px">' +
           '<a class="btn small primary" target="_blank" rel="noopener" href="' + esc(roomLink(i.code)) + '">🚪 Vào phòng</a>' +
@@ -125,6 +125,7 @@
             '<button class="btn small" data-c="' + esc(i.code) + '" data-a="next">⏭ Qua vòng</button>' : "") +
           '<button class="btn small ghost" data-c="' + esc(i.code) + '" data-a="lock">' + (i.locked ? "🔓 Mở khóa" : "🔒 Khóa phòng") + "</button>" +
           '<button class="btn small ghost" style="color:#f88" data-c="' + esc(i.code) + '" data-a="close">🗑 Đóng phòng</button>' +
+          (i.owner ? '<button class="btn small ghost" style="color:#f88" data-c="' + esc(i.code) + '" data-a="banOwner" data-n="' + esc(i.owner.email) + '">⛔ Chặn người tạo phòng</button>' : "") +
         "</div>") +
         i.players.map((p) => '<div class="prow' + (p.online ? "" : " off") + '"><div class="nm">' + (p.host ? "👑 " : "") + esc(p.name) + "<small>" + (p.char ? esc(p.char) : "chưa chọn vai") + (p.online ? "" : " · mất kết nối") + "</small></div>" +
           (p.voice && p.online ? (p.muted ? '<span class="dim">🎙✕</span>' : "🎙") : "") +
@@ -148,6 +149,7 @@
     else if (a === "next") { if (confirm("Chuyển phòng " + code + " sang vòng tiếp theo?")) cmd(code, { t: "next" }); }
     else if (a === "lock") cmd(code, { t: "lock", on: !r.info.locked });
     else if (a === "close") { if (confirm("Đóng hẳn phòng " + code + "? Mọi người trong phòng sẽ bị đưa về trang chủ, ván đang chơi mất luôn.")) closeRoom(code); }
+    else if (a === "banOwner") { if (confirm("Chặn tài khoản " + b.dataset.n + "? Tài khoản này sẽ không tạo phòng được nữa, phòng " + code + " bị đóng.")) cmd(code, { t: "banOwner" }); }
     else if (a === "muteP") cmd(code, { t: "muteP", pid: b.dataset.p });
     else if (a === "kick") { if (confirm("Mời " + b.dataset.n + " ra khỏi phòng " + code + "? Máy đó sẽ không vào lại được phòng này.")) cmd(code, { t: "kick", pid: b.dataset.p }); }
     else if (a === "announce") {

@@ -111,8 +111,39 @@
     unlock();
     // ?signal= là máy chủ kết nối riêng để chạy thử (không ai ngoài vào được) nên bỏ qua mật khẩu, trừ khi thêm &khoa=1
     if (!SERVER && ROOM_LOCK[CASE.id] && !(Date.now() >= ROOM_LOCK[CASE.id].until) && (!Q.get("signal") || Q.has("khoa"))) { askRoomPass(name); return; }
+    if (SERVER && window.KBS_GOOGLE_CLIENT_ID) { googleLogin().then((tok) => { if (tok) { AUTH = tok; startHost(KbsNet.randomCode(), name); } }); return; }
     startHost(KbsNet.randomCode(), name);
   };
+  // ---------- Đăng nhập Google cho người tạo phòng ----------
+  let AUTH = null;
+  const jwtExp = (t) => { try { return JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))).exp * 1000; } catch (e) { return 0; } };
+  // trình duyệt nằm trong app (TikTok, Threads, Facebook, Zalo…): Google chặn đăng nhập ở đây
+  const inAppBrowser = () => /FBAN|FBAV|Instagram|Barcelona|Threads|musical_ly|BytedanceWebview|TikTok|Zalo|Line\//i.test(navigator.userAgent);
+  function googleLogin() {
+    const saved = store.sget("kbs-gtok");
+    if (saved && jwtExp(saved) - Date.now() > 5 * 60e3) return Promise.resolve(saved);
+    if (window.KBS_TEST_ID_TOKEN) return Promise.resolve(window.KBS_TEST_ID_TOKEN); // chỉ dùng khi chạy thử
+    return new Promise((resolve) => {
+      const o = document.createElement("div"); o.className = "overlay"; o.style.zIndex = 9999;
+      o.innerHTML = '<div class="panel" style="padding:22px;max-width:420px;text-align:center"><p style="font-size:16px;margin-top:0">🔐 Tạo phòng cần đăng nhập Google</p>' +
+        '<p class="muted" style="font-size:13px;margin-top:0">Chỉ người tạo phòng cần đăng nhập. Bạn bè vào bằng mã phòng hoặc link mời như thường.</p>' +
+        (inAppBrowser() ? '<p style="font-size:13px;color:#ffcf6b">Bạn đang mở web trong app (TikTok, Threads, Facebook…), Google không cho đăng nhập ở đây. Bấm nút ⋯ hoặc ⋮ ở góc màn hình, chọn <b>Mở bằng trình duyệt</b> (Chrome/Safari) rồi tạo phòng.</p>' : "") +
+        '<div data-g style="display:flex;justify-content:center;min-height:44px;margin:10px 0">Đang tải nút đăng nhập…</div><p class="muted" data-err style="min-height:18px;color:#ff7b7b;font-size:13px"></p>' +
+        '<div class="actions" style="justify-content:center"><button class="btn" data-no>Thôi</button></div></div>';
+      document.body.appendChild(o);
+      const done = (v) => { o.remove(); resolve(v); };
+      o.querySelector("[data-no]").onclick = () => done(null);
+      const go = () => {
+        try {
+          google.accounts.id.initialize({ client_id: window.KBS_GOOGLE_CLIENT_ID, callback: (r) => { if (r && r.credential) { store.sset("kbs-gtok", r.credential); done(r.credential); } }, ux_mode: "popup" });
+          const box = o.querySelector("[data-g]"); box.textContent = "";
+          google.accounts.id.renderButton(box, { theme: "filled_black", size: "large", text: "signin_with", shape: "pill", locale: "vi" });
+        } catch (e) { o.querySelector("[data-err]").textContent = "Không mở được đăng nhập Google. Thử mở bằng Chrome hoặc Safari."; }
+      };
+      if (window.google && google.accounts && google.accounts.id) go();
+      else { const sc = document.createElement("script"); sc.src = "https://accounts.google.com/gsi/client"; sc.onload = go; sc.onerror = () => (o.querySelector("[data-err]").textContent = "Không tải được đăng nhập Google, kiểm tra mạng rồi thử lại."); document.head.appendChild(sc); }
+    });
+  }
   // vụ giới hạn số phòng (Hoa Sứ): tạo phòng phải nhập mật khẩu; mỗi mật khẩu ứng với một mã phòng cố định (tính từ mật khẩu),
   // nên phòng đang mở thì mật khẩu đó không mở thêm được phòng nào. Người được mời vào bằng mã phòng như thường, không cần mật khẩu.
   // until: từ mốc này tự bỏ mật khẩu (chơi tự do). Chỉ lưu dạng băm PBKDF2; đổi mật khẩu thì tính lại bằng tools/room-pass.js.
@@ -416,6 +447,8 @@
     client = new KbsNet.Client(code, PID, name, {
       watch: watch || undefined,
       create: create ? CASE : null,
+      auth: create ? AUTH : null,
+      onNeedLogin(text) { store.del("kbs-gtok"); try { sessionStorage.removeItem("kbs-gtok"); } catch (e) {} try { client.close(); } catch (e) {} forgetRoom(); store.sset("kbs-rejected", text + " Bấm Tạo phòng lần nữa để đăng nhập."); goHome(); },
       onTaken() { try { client.close(); } catch (e) {} startClient(KbsNet.randomCode(), name, null, true); }, // mã ngẫu nhiên trùng phòng khác: lấy mã mới
       onStatus(s) {
         setStatus(s === "online" ? "online" : s === "connecting" ? "connecting" : "bad");
@@ -1193,13 +1226,17 @@
       const name = (Q.get("ten") || store.get("kbs-name", "") || "Quản lý").slice(0, 24), watchMe = Q.get("chixem") === "1", missing = Q.get("thieu") === "1";
       const u = new URL(location.href); ["tao", "ten", "chixem", "thieu"].forEach((k) => u.searchParams.delete(k)); history.replaceState(null, "", u.toString());
       store.set("kbs-name", name);
-      startHost(KbsNet.randomCode(), name);
       if (SERVER) {
-        if (watchMe) send({ t: "toWatch", pid: PID });
-        if (missing) send({ t: "allowMissing", on: true });
-        toast("Đã tạo phòng. Gửi mã phòng cho người chơi nhé.");
+        const go = () => {
+          startHost(KbsNet.randomCode(), name);
+          if (watchMe) send({ t: "toWatch", pid: PID });
+          if (missing) send({ t: "allowMissing", on: true });
+          toast("Đã tạo phòng. Gửi mã phòng cho người chơi nhé.");
+        };
+        if (window.KBS_GOOGLE_CLIENT_ID) googleLogin().then((tok) => { if (tok) { AUTH = tok; go(); } }); else go();
         return;
       }
+      startHost(KbsNet.randomCode(), name);
       if (watchMe) hostAction(PID, { t: "toWatch", pid: PID });
       if (missing) hostAction(PID, { t: "allowMissing", on: true });
       toast("Đã tạo phòng " + engine.s.code + ". Giữ tab này mở suốt ván: máy này là máy chủ phòng.");
