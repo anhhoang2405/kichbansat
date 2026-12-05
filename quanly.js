@@ -42,6 +42,7 @@
       let code = null;
       conn.on("open", () => conn.send({ t: "auth", key: KEY }));
       conn.on("data", (m) => {
+        if (m && m.t === "closed" && m.code && rooms[m.code]) { delete rooms[m.code]; log("Đã đóng phòng " + m.code + "."); render(); return; }
         if (!m || m.t !== "room" || !m.info || !m.info.code) return;
         if (code && code !== m.info.code) delete rooms[code];
         code = String(m.info.code);
@@ -90,6 +91,7 @@
             '<button class="btn small" data-c="' + esc(i.code) + '" data-a="add">+5 phút</button>' +
             '<button class="btn small" data-c="' + esc(i.code) + '" data-a="next">⏭ Qua vòng</button>' : "") +
           '<button class="btn small ghost" data-c="' + esc(i.code) + '" data-a="lock">' + (i.locked ? "🔓 Mở khóa" : "🔒 Khóa phòng") + "</button>" +
+          '<button class="btn small ghost" style="color:#f88" data-c="' + esc(i.code) + '" data-a="close">🗑 Đóng phòng</button>' +
         "</div>") +
         i.players.map((p) => '<div class="prow' + (p.online ? "" : " off") + '"><div class="nm">' + (p.host ? "👑 " : "") + esc(p.name) + "<small>" + (p.char ? esc(p.char) : "chưa chọn vai") + (p.online ? "" : " · mất kết nối") + "</small></div>" +
           (p.voice && p.online ? (p.muted ? '<span class="dim">🎙✕</span>' : "🎙") : "") +
@@ -112,6 +114,7 @@
     else if (a === "add") cmd(code, { t: "add" });
     else if (a === "next") { if (confirm("Chuyển phòng " + code + " sang vòng tiếp theo?")) cmd(code, { t: "next" }); }
     else if (a === "lock") cmd(code, { t: "lock", on: !r.info.locked });
+    else if (a === "close") { if (confirm("Đóng hẳn phòng " + code + "? Mọi người trong phòng sẽ bị đưa về trang chủ, ván đang chơi mất luôn.")) { cmd(code, { t: "close" }); log("Đang đóng phòng " + code + "…"); } }
     else if (a === "muteP") cmd(code, { t: "muteP", pid: b.dataset.p });
     else if (a === "kick") { if (confirm("Mời " + b.dataset.n + " ra khỏi phòng " + code + "? Máy đó sẽ không vào lại được phòng này.")) cmd(code, { t: "kick", pid: b.dataset.p }); }
     else if (a === "announce") {
@@ -130,6 +133,13 @@
     if (sig) { u.searchParams.set("signal", sig); u.searchParams.set("dev", "1"); }
     window.open(u.toString(), "_blank");
     log("Đã mở tab tạo phòng mới.");
+  };
+  // dọn phòng bỏ hoang: phòng chờ chỉ còn 0-1 người trực tuyến
+  const idle = () => Object.values(rooms).filter((r) => !r.gone && r.info.phase < 0 && r.info.players.filter((p) => p.online).length + r.info.watchers.filter((w) => w.online && !w.admin && !w.host).length <= 1);
+  $("#cleanBtn").onclick = () => {
+    const list = idle(); if (!list.length) { alert("Không có phòng chờ nào bỏ hoang."); return; }
+    if (!confirm("Đóng " + list.length + " phòng chờ chỉ có 1 người (" + list.map((r) => r.info.code).join(", ") + ")?")) return;
+    list.forEach((r) => cmd(r.info.code, { t: "close" })); log("Đang đóng " + list.length + " phòng bỏ hoang.");
   };
   $("#annAllBtn").onclick = () => {
     const t = $("#annAll").value.trim(); if (!t) return;

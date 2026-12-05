@@ -223,6 +223,7 @@
           if (m.t === "auth") { sha256(String(m.key || "")).then((h) => { if (h === WATCH_HASH && boss.conn === c) { boss.authed = true; bossReport(true); } }); return; }
           if (!boss.authed || boss.conn !== c || m.t !== "cmd") return;
           const cmd = Object.assign({}, m.cmd || {}, { admin: true });
+          if (cmd.t === "close") { closeRoomByAdmin(); return; }
           if (["pause", "add", "next", "kick", "muteP", "announce", "lock"].includes(cmd.t)) hostAction(engine.s.hostPid, cmd);
         });
         c.on("close", () => { if (boss.conn === c) boss.conn = null; });
@@ -230,6 +231,20 @@
       } catch (e) {}
     };
     boss.timer = setInterval(tryLink, 15000); setTimeout(tryLink, 2000);
+  }
+  // quản lý đóng phòng: mời mọi người ra, xóa phòng khỏi máy này, về trang chủ
+  function closeRoomByAdmin() {
+    if (!engine) return;
+    const text = "Quản lý đã đóng phòng " + engine.s.code + ".", code = engine.s.code;
+    Object.keys(host.conns || {}).forEach((pid) => host.reject(host.conns[pid], text));
+    try { boss.conn && boss.conn.send({ t: "closed", code }); } catch (e) {}
+    clearInterval(hostTimer); clearInterval(boss.timer);
+    store.del("kbs-host-" + code); store.del("kbs-host-last");
+    try { sessionStorage.removeItem("kbs-hostroom"); } catch (e) {}
+    store.sset("kbs-rejected", text);
+    const noop = () => {}; host.h = { onOpen: noop, onError: noop, onHello: noop, onLeave: noop, onMessage: noop };
+    engine = null;
+    setTimeout(() => { try { host.close(); } catch (e) {} location.href = location.pathname + (Q.get("signal") ? "?signal=" + Q.get("signal") + "&dev=1" : ""); }, 1200);
   }
   function bossReport(force) {
     const c = boss.conn; if (!engine || !c || !c.open || !boss.authed) return;

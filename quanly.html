@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Quản lý phòng · Kịch Bản Sát</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap&subset=vietnamese" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261205i">
+<link rel="stylesheet" href="style.css?v=20261205j">
 <style>
   body { overflow-y: auto; }
   .qwrap { max-width: 1100px; margin: 0 auto; padding: 20px 14px 60px; position: relative; z-index: 2; }
@@ -63,6 +63,7 @@
       <b>📢 Thông báo cho tất cả các phòng</b>
       <div class="ann"><input id="annAll" class="input" maxlength="300" placeholder="Ví dụ: 10 phút nữa web bảo trì"><button id="annAllBtn" class="btn small gold">Gửi</button></div>
     </div>
+    <div class="row" style="justify-content:flex-end;margin-bottom:10px"><button id="cleanBtn" class="btn small ghost">🧹 Đóng các phòng chờ chỉ có 1 người</button></div>
     <div id="rooms" class="rooms"></div>
     <p class="dim" style="font-size:12px;margin-top:18px">Phòng hiện ở đây khi máy chủ phòng đang mở trang (mỗi phòng tự báo về sau tối đa 15 giây). Để trang này mở thì danh sách luôn cập nhật. Chỉ mở trang quản lý ở một tab/máy một lúc.</p>
     <div id="log"></div>
@@ -70,8 +71,8 @@
 </div>
 <script src="vendor/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"><\/script>')</script>
-<script src="net.js?v=20261205i"></script>
-<script src="lobby.js?v=20261205i"></script>
-<script src="quanly.js?v=20261205i"></script>
+<script src="net.js?v=20261205j"></script>
+<script src="lobby.js?v=20261205j"></script>
+<script src="quanly.js?v=20261205j"></script>
 </body>
 </html>
