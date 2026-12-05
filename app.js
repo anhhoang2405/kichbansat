@@ -32,8 +32,11 @@
   })(CASE);
 
   // định danh người chơi theo từng tab (để mở nhiều tab thử nghiệm), giữ qua lần tải lại
-  let PID = store.sget("kbs-pid");
-  if (!PID) { PID = "p" + Math.random().toString(36).slice(2, 10); store.sset("kbs-pid", PID); }
+  // ngoài chế độ thử (?dev=1) định danh còn lưu lâu dài trên máy: lỡ đóng tab hay điện thoại tự tắt trang thì mở lại link vẫn về đúng vai
+  let PID = store.sget("kbs-pid") || (DEV ? null : store.get("kbs-pid", null));
+  if (!PID) PID = "p" + Math.random().toString(36).slice(2, 10);
+  function savePid() { store.sset("kbs-pid", PID); if (!DEV) store.set("kbs-pid", PID); }
+  savePid();
 
   const ui = {
     narrOpen: {}, narrSay: null,
@@ -100,7 +103,7 @@
   // ================= MÁY CHỦ (người tạo phòng) =================
   function startHost(code, name, savedState) {
     const state = savedState || KbsEngine.createState(code, CASE.id, PID, name);
-    if (savedState) PID = savedState.hostPid, store.sset("kbs-pid", PID);
+    if (savedState) PID = savedState.hostPid, savePid();
     engine = new KbsEngine.Engine(CASE, state);
     store.sset("kbs-hostroom", code);
     engine.setOnline(PID, true);
@@ -127,8 +130,15 @@
           }).catch(() => host.reject(conn, "Trình duyệt của chủ phòng không kiểm tra được mã người xem."));
           return;
         }
+        // ván đã chạy mà máy lạ vào với đúng tên một người đang rớt mạng (vd. mở link bằng trình duyệt khác): trả lại ghế cũ
+        if (engine.s.phase >= 0 && !engine.s.players[pid] && !engine.isWatcher(pid)) {
+          const norm = (x) => String(x || "").trim().toLowerCase();
+          const old = engine.s.order.find((q) => q !== engine.s.hostPid && engine.s.players[q] && norm(engine.s.players[q].name) === norm(pname));
+          if (old && (!engine.s.players[old].online || host.idle(old) > 12000)) { try { conn.send({ t: "adopt", pid: old }); } catch (e) {} return; }
+          if (old) { host.reject(conn, "Tên này đang có người dùng trong ván. Nếu đó là bạn trên máy khác, hãy tắt trang ở máy cũ rồi vào lại sau 15 giây."); return; }
+        }
         const r = engine.join(pid, pname);
-        if (!r.ok) { host.reject(conn, r.err); return; }
+        if (!r.ok) { host.reject(conn, r.err + (engine.s.phase >= 0 ? " Nếu bạn là người chơi bị rớt, hãy nhập đúng tên cũ." : "")); return; }
         hostSync();
         // người vào lại giữa chừng: phát lại âm nền của vòng hiện tại
         const ph = engine.phaseDef(); if (ph) host.send(pid, { t: "fx", fx: { kind: "ambience", name: ph.ambience } });
@@ -220,6 +230,7 @@
     if (!msg) return;
     if (msg.t === "view") { ui.view = msg.view; ui.receivedAt = Date.now(); render(); }
     else if (msg.t === "fx") handleFx(msg.fx);
+    else if (msg.t === "adopt" && client && msg.pid) { PID = client.pid = String(msg.pid); savePid(); toast("Đã nhận lại vai cũ của bạn, đang vào lại…"); try { client.conn.close(); } catch (e) {} }
     else if (msg.t === "rejected") { toast(msg.text); setTimeout(() => location.href = location.pathname + location.search.replace(/([?&])room=[^&]*/, "$1"), 2500); }
   }
 
@@ -947,9 +958,25 @@
   // tải lại trang giữa ván: tự vào lại phòng
   (function autoRejoin() {
     const code = (Q.get("room") || (KbsNet.mode === "room" ? store.sget("kbs-hostroom") || store.sget("kbs-room") : "") || "").toUpperCase(); if (!code) return;
-    if (store.sget("kbs-hostroom") === code && store.get("kbs-host-" + code, null)) { resumeHost(code); return; }
+    const hs = store.get("kbs-host-" + code, null);
+    if (hs && (store.sget("kbs-hostroom") === code || hs.hostPid === PID)) { resumeHost(code); return; }
     const name = store.get("kbs-name", "");
     if (store.sget("kbs-room") === code && name) startClient(code, name, WATCH);
   })();
+  // điện thoại: giữ màn hình sáng khi đang trong phòng, quay lại trang thì nối lại ngay
+  let wakeLock = null;
+  function keepAwake() {
+    if (!(host || client) || !navigator.wakeLock || document.visibilityState !== "visible" || wakeLock) return;
+    navigator.wakeLock.request("screen").then((l) => { wakeLock = l; l.addEventListener("release", () => (wakeLock = null)); }).catch(() => {});
+  }
+  function onBack() {
+    if (document.visibilityState === "hidden") return;
+    try { host && host.wake(); client && client.wake(); } catch (e) {}
+    keepAwake();
+  }
+  document.addEventListener("visibilitychange", onBack);
+  addEventListener("pageshow", onBack);
+  addEventListener("online", onBack);
+  addEventListener("pointerdown", keepAwake);
   window.__kbs = { ui, get engine() { return engine; }, get host() { return host; }, get client() { return client; } }; // để thử nghiệm
 })();

@@ -36,14 +36,23 @@
   // ---------- Máy chủ phòng ----------
   function Host(code, handlers) {
     this.code = code; this.h = handlers; this.conns = {}; // pid -> conn
+    const self = this;
+    // máy nào im quá 25 giây (tắt trang, mất sóng) thì coi như đã rời, để bảng người chơi hiện đúng
+    this.reaper = setInterval(() => Object.keys(self.conns).forEach((pid) => { if (self.idle(pid) > 25000) try { self.conns[pid].close(); } catch (e) {} }), 5000);
     this.open();
   }
   Host.prototype.open = function () {
     const self = this;
     if (this.peer) try { this.peer.destroy(); } catch (e) {}
     const peer = (this.peer = new Peer(PREFIX + this.code, peerConfig()));
-    peer.on("open", () => self.h.onOpen && self.h.onOpen());
+    peer.on("open", () => { self.everOpen = true; self.h.onOpen && self.h.onOpen(); });
     peer.on("error", (err) => {
+      // mã đã mở rồi mà nối lại bị báo trùng: dịch vụ còn giữ mã cũ vài chục giây, cứ thử lại đúng mã đó (không đổi mã phòng giữa ván)
+      if (err.type === "unavailable-id" && self.everOpen) {
+        self.h.onError && self.h.onError("network", err);
+        setTimeout(() => { if (peer.destroyed) self.open(); else if (peer.disconnected) try { peer.reconnect(); } catch (e) {} }, 4000);
+        return;
+      }
       if (err.type === "unavailable-id") return self.h.onError && self.h.onError("code-taken", err);
       if (err.type === "network" || err.type === "server-error" || err.type === "socket-error" || err.type === "socket-closed") {
         self.h.onError && self.h.onError("network", err);
@@ -57,6 +66,7 @@
       let pid = null;
       conn.on("data", (msg) => {
         if (!msg || typeof msg !== "object") return;
+        conn._seen = Date.now();
         if (msg.t === "hello") {
           pid = String(msg.pid || "").slice(0, 40); if (!pid) return;
           if (self.conns[pid] && self.conns[pid] !== conn) try { self.conns[pid].close(); } catch (e) {}
@@ -71,11 +81,18 @@
       conn.on("error", () => {});
     });
   };
+  // bao lâu rồi không nghe máy này (người chơi hỏi mạch 5 giây/lần)
+  Host.prototype.idle = function (pid) { const c = this.conns[pid]; return c && c.open ? Date.now() - (c._seen || 0) : Infinity; };
   Host.prototype.send = function (pid, msg) {
     const c = this.conns[pid]; if (c && c.open) try { c.send(msg); } catch (e) {}
   };
   Host.prototype.reject = function (conn, text) { try { conn.send({ t: "rejected", text }); setTimeout(() => conn.close(), 500); } catch (e) {} };
-  Host.prototype.close = function () { try { this.peer.destroy(); } catch (e) {} };
+  // quay lại trang (mở khóa màn hình, chuyển từ ứng dụng khác về): nối lại ngay
+  Host.prototype.wake = function () {
+    const p = this.peer; if (!p) return;
+    if (p.destroyed) this.open(); else if (p.disconnected) try { p.reconnect(); } catch (e) {}
+  };
+  Host.prototype.close = function () { clearInterval(this.reaper); try { this.peer.destroy(); } catch (e) {} };
 
   // ---------- Người chơi ----------
   function Client(code, pid, name, handlers) {
@@ -132,6 +149,19 @@
     if (this.conn && this.conn.open) { try { this.conn.send(msg); return true; } catch (e) {} }
     if (msg.t !== "voice") { this.outbox.push(msg); if (this.outbox.length > 30) this.outbox.shift(); }
     return false;
+  };
+  // quay lại trang: kiểm tra mạch ngay thay vì đợi 15-30 giây
+  Client.prototype.wake = function () {
+    const self = this; if (this.closed) return;
+    const c = this.conn;
+    if (this.peer && this.peer.destroyed) { clearTimeout(this.retryTimer); this.retryTimer = null; this.retry = 0; this.start(); return; }
+    if (!c || !c.open) { clearTimeout(this.retryTimer); this.retryTimer = null; this.retry = 0; this.scheduleRetry(); return; }
+    const t = Date.now(); try { c.send({ t: "ping" }); } catch (e) {}
+    setTimeout(() => {
+      if (self.closed || self.conn !== c || self.lastSeen >= t) return;
+      try { c.close(); } catch (e) {}
+      self.h.onStatus("lost"); clearTimeout(self.retryTimer); self.retryTimer = null; self.retry = 0; self.scheduleRetry();
+    }, 4000);
   };
   Client.prototype.close = function () { this.closed = true; clearInterval(this.beat); try { this.peer.destroy(); } catch (e) {} };
 
@@ -213,6 +243,8 @@
     emitBig(this.r, "c2h", {}, JSON.stringify(Object.assign({ pid: this.pid }, msg)));
     return true;
   };
+  RoomHost.prototype.idle = function (pid) { return this.peerOf[pid] ? 0 : Infinity; };
+  RoomHost.prototype.wake = RoomClient.prototype.wake = function () {};
   RoomClient.prototype.close = function () { try { this.r && this.r.leave(); } catch (e) {} };
 
   const inArtifact = /[?&]roommode/.test(location.search) || /claudeusercontent\.com$|claude\.ai$/.test(location.hostname) || (!!(window.claude && window.claude.use) && !/^(localhost|127\.)/.test(location.hostname));
