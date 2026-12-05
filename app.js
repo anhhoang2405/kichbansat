@@ -50,6 +50,7 @@
     status: "", ballot: {}, lastNarrKey: null, chatSeen: 0, epilogueIdx: -1,
   };
   let host = null, engine = null, client = null, hostTimer = null, hostingBeat = null;
+  const SERVER = KbsNet.mode === "server"; // có máy chủ thật: mọi người (kể cả chủ phòng) chỉ là người chơi nối tới máy chủ
   const TAB = Math.random().toString(36).slice(2, 8);
   addEventListener("pagehide", () => { const h = store.get("kbs-hosting", null); if (h && h.tab === TAB) store.del("kbs-hosting"); });
 
@@ -106,10 +107,10 @@
   $("#createBtn").onclick = () => {
     const name = needName(); if (!name) return;
     const h = store.get("kbs-hosting", null);
-    if (h && h.code && Date.now() - h.at < 15000) { $("#homeErr").textContent = "Máy này đang làm chủ phòng " + h.code + " ở một tab khác. Mỗi máy chỉ mở được 1 phòng: quay lại tab đó, hoặc tắt tab đó rồi tạo phòng mới."; return; }
+    if (!SERVER && h && h.code && Date.now() - h.at < 15000) { $("#homeErr").textContent = "Máy này đang làm chủ phòng " + h.code + " ở một tab khác. Mỗi máy chỉ mở được 1 phòng: quay lại tab đó, hoặc tắt tab đó rồi tạo phòng mới."; return; }
     unlock();
     // ?signal= là máy chủ kết nối riêng để chạy thử (không ai ngoài vào được) nên bỏ qua mật khẩu, trừ khi thêm &khoa=1
-    if (ROOM_LOCK[CASE.id] && !(Date.now() >= ROOM_LOCK[CASE.id].until) && (!Q.get("signal") || Q.has("khoa"))) { askRoomPass(name); return; }
+    if (!SERVER && ROOM_LOCK[CASE.id] && !(Date.now() >= ROOM_LOCK[CASE.id].until) && (!Q.get("signal") || Q.has("khoa"))) { askRoomPass(name); return; }
     startHost(KbsNet.randomCode(), name);
   };
   // vụ giới hạn số phòng (Hoa Sứ): tạo phòng phải nhập mật khẩu; mỗi mật khẩu ứng với một mã phòng cố định (tính từ mật khẩu),
@@ -160,6 +161,7 @@
 
   // ================= MÁY CHỦ (người tạo phòng) =================
   function startHost(code, name, savedState, fixedRoom) {
+    if (SERVER) { startClient(code, name, null, true); return; }
     const state = savedState || KbsEngine.createState(code, CASE.id, PID, name);
     if (savedState) PID = savedState.hostPid, savePid();
     engine = new KbsEngine.Engine(CASE, state);
@@ -376,7 +378,8 @@
       else { closeRoomByAdmin("Chủ phòng đã rời, phòng " + engine.s.code + " đã đóng.", true); toast("Đang đóng phòng…"); }
       return;
     }
-    if (!(await ask(playing && !(v && v.watch) ? "Rời phòng giữa ván? Vai của bạn vẫn được giữ: muốn vào lại thì nhập mã phòng " + v.code + " ở trang chủ." : "Rời phòng và về trang chủ?"))) return;
+    if (SERVER && isHostMe() && !(await ask("Bạn là chủ phòng. Rời đi thì quyền chủ phòng chuyển cho người khác" + (playing ? ", ván vẫn tiếp tục" : "") + " (không còn ai thì phòng đóng). Vẫn rời?"))) return;
+    else if (!(SERVER && isHostMe()) && !(await ask(playing && !(v && v.watch) ? "Rời phòng giữa ván? Vai của bạn vẫn được giữ: muốn vào lại thì nhập mã phòng " + v.code + " ở trang chủ." : "Rời phòng và về trang chủ?"))) return;
     try { client && client.send({ t: "leave" }); } catch (e) {}
     forgetRoom();
     setTimeout(() => { try { client && client.close(); } catch (e) {} goHome(); }, 400);
@@ -406,23 +409,25 @@
   }
 
   // ================= NGƯỜI CHƠI =================
-  function startClient(code, name, watch) {
+  function startClient(code, name, watch, create) {
     store.sset("kbs-room", code);
     enterRoom(code);
     if (watch) document.body.classList.add("watching");
     client = new KbsNet.Client(code, PID, name, {
       watch: watch || undefined,
+      create: create ? CASE : null,
+      onTaken() { try { client.close(); } catch (e) {} startClient(KbsNet.randomCode(), name, null, true); }, // mã ngẫu nhiên trùng phòng khác: lấy mã mới
       onStatus(s) {
         setStatus(s === "online" ? "online" : s === "connecting" ? "connecting" : "bad");
         if (s === "missing") toast(ui.view ? "Máy chủ phòng " + code + " đã tắt hoặc rớt mạng. Chờ chủ phòng mở lại web và bấm \"Tiếp tục làm chủ phòng\", trang này sẽ tự nối lại." : "Không tìm thấy phòng " + code + ". Kiểm tra lại mã, hoặc chủ phòng chưa mở trang.");
-        if (s === "lost") toast("Mất kết nối với chủ phòng, đang nối lại…");
+        if (s === "lost") toast(SERVER ? "Mất kết nối với máy chủ, đang nối lại…" : "Mất kết nối với chủ phòng, đang nối lại…");
       },
       onMessage,
     });
   }
   function send(msg) {
     if (engine) { hostAction(PID, msg); return; }
-    if (!client || !client.send(msg)) toast("Đang nối lại với chủ phòng, thao tác sẽ được gửi ngay khi nối xong.");
+    if (!client || !client.send(msg)) toast("Đang nối lại" + (SERVER ? "" : " với chủ phòng") + ", thao tác sẽ được gửi ngay khi nối xong.");
   }
 
   function onMessage(msg) {
@@ -1189,6 +1194,12 @@
       const u = new URL(location.href); ["tao", "ten", "chixem", "thieu"].forEach((k) => u.searchParams.delete(k)); history.replaceState(null, "", u.toString());
       store.set("kbs-name", name);
       startHost(KbsNet.randomCode(), name);
+      if (SERVER) {
+        if (watchMe) send({ t: "toWatch", pid: PID });
+        if (missing) send({ t: "allowMissing", on: true });
+        toast("Đã tạo phòng. Gửi mã phòng cho người chơi nhé.");
+        return;
+      }
       if (watchMe) hostAction(PID, { t: "toWatch", pid: PID });
       if (missing) hostAction(PID, { t: "allowMissing", on: true });
       toast("Đã tạo phòng " + engine.s.code + ". Giữ tab này mở suốt ván: máy này là máy chủ phòng.");
@@ -1196,7 +1207,7 @@
     }
     const code = (Q.get("room") || (KbsNet.mode === "room" ? store.sget("kbs-hostroom") || store.sget("kbs-room") : "") || "").toUpperCase(); if (!code) return;
     const hs = store.get("kbs-host-" + code, null);
-    if (hs && (store.sget("kbs-hostroom") === code || hs.hostPid === PID)) { resumeHost(code); return; }
+    if (!SERVER && hs && (store.sget("kbs-hostroom") === code || hs.hostPid === PID)) { resumeHost(code); return; }
     const name = store.get("kbs-name", "");
     if (store.sget("kbs-room") === code && name) startClient(code, name, WATCH);
   })();

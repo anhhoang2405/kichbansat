@@ -249,6 +249,100 @@
   RoomHost.prototype.wake = RoomClient.prototype.wake = function () {};
   RoomClient.prototype.close = function () { try { this.r && this.r.leave(); } catch (e) {} };
 
+  // ---------- Máy chủ thật (WebSocket): phòng và luật chơi nằm trên máy chủ, ai tắt trang phòng cũng không sập ----------
+  function serverUrl() {
+    const q = new URLSearchParams(location.search);
+    if (q.has("p2p")) return "";
+    let u = q.get("server") || window.KBS_SERVER || "";
+    if (u && !/^wss?:\/\//.test(u)) u = (location.protocol === "https:" ? "wss://" : "ws://") + u;
+    if (u && !/\/ws$/.test(u)) u = u.replace(/\/+$/, "") + "/ws";
+    return u;
+  }
+  // một đường nối WebSocket tự nối lại; dùng chung cho người chơi, sảnh và trang quản lý
+  function Sock(handlers) {
+    this.h = handlers; this.closed = false; this.retry = 0; this.lastSeen = Date.now(); this.outbox = []; this.waiters = {};
+    const self = this;
+    this.beat = setInterval(() => {
+      const ws = self.ws; if (self.closed || !ws || ws.readyState !== 1) return;
+      try { ws.send('{"t":"ping"}'); } catch (e) {}
+      if (Date.now() - self.lastSeen > 15000) { self.lastSeen = Date.now(); try { ws.close(); } catch (e) {} }
+    }, 5000);
+    this.open();
+  }
+  Sock.prototype.open = function () {
+    const self = this; if (this.closed) return;
+    let ws; try { ws = this.ws = new WebSocket(serverUrl()); } catch (e) { this.later(); return; }
+    this.h.onStatus && this.h.onStatus("connecting");
+    const timer = setTimeout(() => { if (ws.readyState !== 1) try { ws.close(); } catch (e) {} }, 10000);
+    ws.onopen = () => {
+      clearTimeout(timer); self.retry = 0; self.lastSeen = Date.now();
+      self.h.onOpen && self.h.onOpen();
+      const q = self.outbox.splice(0); q.forEach((m) => self.raw(m));
+    };
+    ws.onmessage = (ev) => {
+      self.lastSeen = Date.now();
+      let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (!m || m.t === "pong") return;
+      const w = self.waiters[m.t]; if (w) { delete self.waiters[m.t]; w(m); return; }
+      self.h.onMessage && self.h.onMessage(m);
+    };
+    ws.onclose = () => { clearTimeout(timer); if (self.ws !== ws || self.closed) return; self.h.onStatus && self.h.onStatus("lost"); self.later(); };
+    ws.onerror = () => {};
+  };
+  Sock.prototype.later = function () {
+    const self = this; if (this.closed || this.retryTimer) return;
+    const wait = Math.min(5000, 800 * Math.pow(1.6, this.retry++));
+    this.retryTimer = setTimeout(() => { self.retryTimer = null; self.open(); }, wait);
+  };
+  Sock.prototype.raw = function (m) { const ws = this.ws; if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(m)); return true; } catch (e) {} } return false; };
+  Sock.prototype.send = function (m, queue) {
+    if (this.raw(m)) return true;
+    if (queue) { this.outbox.push(m); if (this.outbox.length > 30) this.outbox.shift(); }
+    return false;
+  };
+  // hỏi rồi chờ đúng một câu trả lời cùng loại (vd. xin vé vào kênh thoại)
+  Sock.prototype.ask = function (m, timeout) {
+    const self = this;
+    return new Promise((res, rej) => {
+      const t = setTimeout(() => { delete self.waiters[m.t]; rej(new Error("timeout")); }, timeout || 10000);
+      self.waiters[m.t] = (r) => { clearTimeout(t); res(r); };
+      if (!self.raw(m)) { clearTimeout(t); delete self.waiters[m.t]; rej(new Error("offline")); }
+    });
+  };
+  Sock.prototype.wake = function () {
+    const self = this; if (this.closed) return;
+    const ws = this.ws;
+    if (!ws || ws.readyState > 1) { clearTimeout(this.retryTimer); this.retryTimer = null; this.retry = 0; this.open(); return; }
+    if (ws.readyState !== 1) return;
+    const t = Date.now(); this.raw({ t: "ping" });
+    setTimeout(() => { if (!self.closed && self.ws === ws && self.lastSeen < t) try { ws.close(); } catch (e) {} }, 4000);
+  };
+  Sock.prototype.close = function () { this.closed = true; clearInterval(this.beat); clearTimeout(this.retryTimer); try { this.ws && this.ws.close(); } catch (e) {} };
+
+  // người chơi (kể cả chủ phòng) nối tới máy chủ; handlers.create = dữ liệu vụ án khi tạo phòng mới
+  function ServerClient(code, pid, name, handlers) {
+    this.code = code; this.pid = pid; this.name = name; this.h = handlers; this.watch = handlers.watch; this.create = handlers.create || null; this.got = false;
+    const self = this;
+    this.sock = new Sock({
+      onOpen() { self.sock.raw({ t: "hello", room: self.code, pid: self.pid, name: self.name, watch: self.watch || undefined, create: self.got ? undefined : self.create || undefined }); },
+      onStatus(s) { if (s === "connecting" && self.got) return; self.h.onStatus(s); },
+      onMessage(m) {
+        if (m.t === "taken") { self.h.onTaken && self.h.onTaken(); return; }
+        if (m.t === "view" && !self.got) { self.got = true; self.create = null; }
+        if (m.t === "view" || m.t === "fx") { if (!self.online) { self.online = true; self.h.onStatus("online"); } }
+        if (m.t === "rejected") self.close();
+        self.h.onMessage(m);
+      },
+    });
+    const st = this.sock.h.onStatus; this.sock.h.onStatus = (s) => { if (s !== "online") self.online = false; st(s); };
+  }
+  ServerClient.prototype.send = function (msg) { return this.sock.send(msg, msg.t !== "voice"); };
+  ServerClient.prototype.ask = function (msg, t) { return this.sock.ask(msg, t); };
+  ServerClient.prototype.wake = function () { this.sock.wake(); };
+  ServerClient.prototype.close = function () { this.sock.close(); };
+  Object.defineProperty(ServerClient.prototype, "conn", { get() { const self = this; return { close() { try { self.sock.ws && self.sock.ws.close(); } catch (e) {} } }; } });
+
   const inArtifact = /[?&]roommode/.test(location.search) || /claudeusercontent\.com$|claude\.ai$/.test(location.hostname) || (!!(window.claude && window.claude.use) && !/^(localhost|127\.)/.test(location.hostname));
+  if (!inArtifact && serverUrl()) { window.KbsNet = { Client: ServerClient, Sock, randomCode, mode: "server", serverUrl, peerConfig, PREFIX }; return; }
   window.KbsNet = inArtifact ? { Host: RoomHost, Client: RoomClient, randomCode, mode: "room", peerConfig, PREFIX } : { Host, Client, randomCode, mode: "p2p", peerConfig, PREFIX, ADMIN_ID };
 })();

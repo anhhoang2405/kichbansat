@@ -2,6 +2,18 @@
 // Không có máy chủ riêng: máy nào giữ được mã "sảnh" thì làm sổ ghi chung, các máy khác nối vào báo tình hình.
 // Máy giữ sổ tắt trang thì các máy còn lại tự tranh nhau giữ lại.
 (function () {
+  // có máy chủ thật: máy chủ tự biết mọi phòng, trang chỉ cần nghe bảng tổng hợp
+  if (window.KbsNet && KbsNet.mode === "server") {
+    let sock = null;
+    window.KbsLobby = {
+      start(me, onUpdate) {
+        if (sock) return;
+        sock = new KbsNet.Sock({ onOpen() { sock.raw({ t: "lobby", id: me }); }, onMessage(m) { if (m.t === "sum" && onUpdate) onUpdate(m.s); } });
+      },
+      update() {}, isDir: () => false,
+    };
+    return;
+  }
   if (!window.Peer || !window.KbsNet || KbsNet.mode !== "p2p") { window.KbsLobby = { start() {}, update() {} }; return; }
   const DIR_ID = KbsNet.PREFIX + "sanh-chung";
   const L = { me: null, report: null, onUpdate: null, peer: null, conn: null, isDir: false, members: {}, sumTimer: null, started: false };
