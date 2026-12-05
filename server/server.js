@@ -65,6 +65,39 @@ function checkKey(ws, k) {
 }
 const BLOCKED_TEXT = "Nhập sai mã quá nhiều lần. Thử lại sau 15 phút.";
 
+// ================= ĐĂNG NHẬP GOOGLE (bắt buộc với người tạo phòng nếu config.js có KBS_GOOGLE_CLIENT_ID) =================
+let gcid = { v: "", at: 0 };
+function googleClientId() {
+  if (Date.now() - gcid.at < 60e3) return gcid.v;
+  let v = process.env.GOOGLE_CLIENT_ID || "";
+  if (!v) try { const m = fs.readFileSync(path.join(ROOT, "config.js"), "utf8").match(/KBS_GOOGLE_CLIENT_ID\s*=\s*"([^"]*)"/); if (m) v = m[1]; } catch (e) {}
+  gcid = { v, at: Date.now() }; return v;
+}
+const CERTS_URL = process.env.GOOGLE_CERTS_URL || "https://www.googleapis.com/oauth2/v3/certs";
+let certs = { keys: [], at: 0 };
+async function googleKeys(force) {
+  if (!force && certs.keys.length && Date.now() - certs.at < 3600e3) return certs.keys;
+  const r = await fetch(CERTS_URL); certs = { keys: (await r.json()).keys || [], at: Date.now() }; return certs.keys;
+}
+// kiểm vé đăng nhập (ID token) Google: đúng chữ ký của Google, đúng ứng dụng của mình, còn hạn
+async function verifyGoogle(tok) {
+  const parts = String(tok || "").split("."); if (parts.length !== 3) throw new Error("bad");
+  const head = JSON.parse(Buffer.from(parts[0], "base64url")), body = JSON.parse(Buffer.from(parts[1], "base64url"));
+  let k = (await googleKeys()).find((x) => x.kid === head.kid);
+  if (!k) k = (await googleKeys(true)).find((x) => x.kid === head.kid);
+  if (!k || head.alg !== "RS256") throw new Error("key");
+  const ok = crypto.verify("RSA-SHA256", Buffer.from(parts[0] + "." + parts[1]), crypto.createPublicKey({ key: k, format: "jwk" }), Buffer.from(parts[2], "base64url"));
+  if (!ok) throw new Error("sig");
+  if (body.aud !== googleClientId()) throw new Error("aud");
+  if (!["accounts.google.com", "https://accounts.google.com"].includes(body.iss)) throw new Error("iss");
+  if (!(body.exp * 1000 > Date.now())) throw new Error("exp");
+  return { sub: String(body.sub), email: String(body.email || ""), name: String(body.name || "").slice(0, 60) };
+}
+// tài khoản bị quản lý chặn tạo phòng
+const BANNED_FILE = path.join(DATA_DIR, "banned.json");
+function bannedAccounts() { try { return JSON.parse(fs.readFileSync(BANNED_FILE, "utf8")); } catch (e) { return {}; } }
+function banAccount(acc) { const b = bannedAccounts(); b[acc.sub] = { email: acc.email, at: new Date().toISOString() }; fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(BANNED_FILE, JSON.stringify(b)); }
+
 const rooms = new Map(); // code -> Room
 const creates = new Map(); // ip -> [thời điểm tạo phòng]
 const sockets = new Set();
@@ -111,6 +144,7 @@ Room.prototype.info = function () {
     remaining: e.remaining(), paused: !!s.paused, locked: !!s.locked, final: !!(ph && ph.final),
     players: s.order.map((pid) => { const p = s.players[pid], ch = p.charId && C.characters.find((x) => x.id === p.charId); return { pid, name: p.name, char: ch ? ch.name : "", online: !!p.online, voice: !!p.voice, muted: !!p.muted, host: pid === s.hostPid }; }),
     watchers: Object.values(s.watchers || {}).map((w) => ({ pid: w.pid, name: w.name, online: !!w.online, admin: !!w.secret, host: w.pid === s.hostPid })),
+    owner: s.owner ? { name: s.owner.name, email: s.owner.email } : null,
   };
 };
 function closeRoom(room, text) {
@@ -120,7 +154,7 @@ function closeRoom(room, text) {
 }
 
 // ================= NGƯỜI VÀO PHÒNG =================
-function onHello(ws, msg) {
+async function onHello(ws, msg) {
   const code = String(msg.room || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
   const pid = String(msg.pid || "").slice(0, 40), pname = String(msg.name || "").slice(0, 24);
   if (!code || !pid) return sendWs(ws, { t: "rejected", text: "Thiếu mã phòng." });
@@ -130,11 +164,18 @@ function onHello(ws, msg) {
     const c = msg.create;
     if (!c || typeof c !== "object" || !c.id || !Array.isArray(c.phases) || !Array.isArray(c.characters) || !c.cards) return sendWs(ws, { t: "rejected", text: "Dữ liệu vụ án không hợp lệ." });
     if (JSON.stringify(c).length > MAX_CASE_BYTES) return sendWs(ws, { t: "rejected", text: "Vụ án quá lớn." });
+    let account = null;
+    if (googleClientId()) { // bắt người tạo phòng đăng nhập Google
+      try { account = await verifyGoogle(msg.auth); } catch (e) { return sendWs(ws, { t: "needLogin", text: "Cần đăng nhập Google để tạo phòng." }); }
+      if (bannedAccounts()[account.sub]) return sendWs(ws, { t: "rejected", text: "Tài khoản này đã bị chặn tạo phòng." });
+      if (rooms.has(code)) return sendWs(ws, { t: "taken" });
+    }
     if (rooms.size >= LIMIT.rooms) return sendWs(ws, { t: "rejected", text: "Máy chủ đang quá nhiều phòng, thử lại sau ít phút." });
     const now = Date.now(), cr = (creates.get(ws.ip) || []).filter((t) => now - t < 3600e3);
     if (cr.length >= LIMIT.createPerHour) return sendWs(ws, { t: "rejected", text: "Bạn tạo quá nhiều phòng trong 1 giờ, thử lại sau." });
     cr.push(now); creates.set(ws.ip, cr);
     room = new Room(code, c, createState(code, c.id, pid, pname || "Chủ phòng"));
+    if (account) room.engine.s.owner = account; // tài khoản Google của người tạo phòng (chỉ trang quản lý thấy)
     rooms.set(code, room);
     log("tạo phòng " + code + " (" + c.id + ")");
   } else if (msg.create && room.engine.s.hostPid !== pid && !room.engine.s.players[pid] && !room.engine.isWatcher(pid)) {
@@ -299,6 +340,12 @@ function onMessage(ws, msg) {
       const room = rooms.get(String(msg.code || "")); if (!room) return sendWs(ws, { t: "closed", code: msg.code });
       const c = Object.assign({}, msg.cmd || {}, { admin: true });
       if (c.t === "close") { closeRoom(room, "Quản lý đã đóng phòng " + room.code + "."); return; }
+      if (c.t === "banOwner") { // chặn tài khoản Google đã tạo phòng này, rồi đóng phòng
+        const o = room.engine.s.owner; if (!o) return;
+        try { banAccount(o); } catch (e) {}
+        log("chặn tài khoản " + o.email);
+        closeRoom(room, "Quản lý đã đóng phòng " + room.code + "."); return;
+      }
       if (["pause", "add", "next", "kick", "muteP", "announce", "lock"].includes(c.t)) act(room, room.engine.s.hostPid, c);
       return;
     }
@@ -333,7 +380,7 @@ wss.on("connection", (ws, req) => {
     if (++ws.cnt > LIMIT.msgsPer5s) { if (ws.cnt > LIMIT.msgsPer5s * 4) try { ws.terminate(); } catch (e) {} return; } // gửi dồn dập: bỏ qua, quá đà thì cắt
     let msg; try { msg = JSON.parse(data); } catch (e) { return; }
     if (!msg || typeof msg !== "object" || typeof msg.t !== "string") return;
-    try { onMessage(ws, msg); } catch (e) { log("lỗi xử lý " + msg.t + ": " + (e && e.stack || e)); }
+    try { const r = onMessage(ws, msg); if (r && r.catch) r.catch((e) => log("lỗi xử lý " + msg.t + ": " + (e && e.stack || e))); } catch (e) { log("lỗi xử lý " + msg.t + ": " + (e && e.stack || e)); }
   });
   ws.on("close", () => { sockets.delete(ws); leaveSocket(ws); });
   ws.on("error", () => {});

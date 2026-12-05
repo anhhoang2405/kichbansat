@@ -324,10 +324,11 @@
     this.code = code; this.pid = pid; this.name = name; this.h = handlers; this.watch = handlers.watch; this.create = handlers.create || null; this.got = false;
     const self = this;
     this.sock = new Sock({
-      onOpen() { self.sock.raw({ t: "hello", room: self.code, pid: self.pid, name: self.name, watch: self.watch || undefined, create: self.got ? undefined : self.create || undefined }); },
+      onOpen() { self.sock.raw({ t: "hello", room: self.code, pid: self.pid, name: self.name, watch: self.watch || undefined, create: self.got ? undefined : self.create || undefined, auth: self.got || !self.create ? undefined : self.h.auth || undefined }); },
       onStatus(s) { if (s === "connecting" && self.got) return; self.h.onStatus(s); },
       onMessage(m) {
         if (m.t === "taken") { self.h.onTaken && self.h.onTaken(); return; }
+        if (m.t === "needLogin") { self.close(); self.h.onNeedLogin && self.h.onNeedLogin(m.text); return; }
         if (m.t === "view" && !self.got) { self.got = true; self.create = null; }
         if (m.t === "view" || m.t === "fx") { if (!self.online) { self.online = true; self.h.onStatus("online"); } }
         if (m.t === "rejected") self.close();
