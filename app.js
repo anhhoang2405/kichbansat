@@ -16,7 +16,8 @@
   const WATCH_HASH = "2dc8f04c134cf788ebcaa72f4ed36a5c5e3556e35ccc48ec0f95559276339c07";
   const sha256 = async (t) => { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(t))); return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join(""); };
   // nhiều vụ án: danh sách ở cases/list.js. Vụ đang chọn lấy từ ?vu=<mã>, rồi lựa chọn lần trước, rồi vụ đầu danh sách.
-  const CASE_IDS = (window.KBS_CASE_LIST || Object.keys(window.KBS_CASES)).filter((id) => window.KBS_CASES[id]);
+  const LOCKED = window.KBS_LOCKED || {}; // vụ có mật khẩu (cases/unlock.js)
+  const CASE_IDS = (window.KBS_CASE_LIST || Object.keys(window.KBS_CASES)).filter((id) => window.KBS_CASES[id] || LOCKED[id]);
   const pickCase = [Q.get("vu"), store.get("kbs-case", null)].find((id) => id && window.KBS_CASES[id]) || CASE_IDS[0];
   store.set("kbs-case", pickCase);
   const CASE = window.KBS_CASES[pickCase];
@@ -65,8 +66,8 @@
     const pk = $("#casePicker");
     if (pk) {
       pk.hidden = CASE_IDS.length < 2;
-      pk.innerHTML = CASE_IDS.length < 2 ? "" : '<b>Chọn vụ án</b><div class="case-pick">' + CASE_IDS.map((id) => { const c = window.KBS_CASES[id];
-        return '<button class="btn small ' + (id === CASE.id ? "gold" : "ghost") + '" data-case="' + esc(id) + '">' + esc(c.title) + ' <span class="dim">· ' + c.players + " người</span></button>"; }).join("") + "</div>";
+      pk.innerHTML = CASE_IDS.length < 2 ? "" : '<b>Chọn vụ án</b><div class="case-pick">' + CASE_IDS.map((id) => { const c = window.KBS_CASES[id] || LOCKED[id];
+        return '<button class="btn small ' + (id === CASE.id ? "gold" : "ghost") + '" data-case="' + esc(id) + '">' + (LOCKED[id] ? "🔒 " : "") + esc(c.title) + ' <span class="dim">· ' + c.players + " người</span></button>"; }).join("") + "</div>";
     }
     $("#caseCard").innerHTML = (img("cover") ? '<div class="case-cover" style="background-image:url(' + img("cover") + ')"></div>' : "") +
       '<span class="tag">Vụ án mẫu</span><h2 style="margin-top:10px;font-size:28px">' + esc(CASE.title) + "</h2>" +
@@ -322,7 +323,7 @@
 
   function onMessage(msg) {
     if (!msg) return;
-    if (msg.t === "view" && msg.view && msg.view.caseId && msg.view.caseId !== CASE.id && window.KBS_CASES[msg.view.caseId]) {
+    if (msg.t === "view" && msg.view && msg.view.caseId && msg.view.caseId !== CASE.id && (window.KBS_CASES[msg.view.caseId] || LOCKED[msg.view.caseId])) {
       store.set("kbs-case", msg.view.caseId);
       const u = new URL(location.href); u.searchParams.set("vu", msg.view.caseId); u.searchParams.set("room", msg.view.code); location.replace(u.toString()); return;
     }
@@ -1072,6 +1073,7 @@
   setRain("dark");
   // tải lại trang giữa ván: tự vào lại phòng
   (function autoRejoin() {
+    if (window.KBS_UNLOCK_PENDING) return; // đang chờ nhập mật khẩu vụ khóa: nhập xong trang tải lại rồi mới vào phòng
     // trang quản lý bấm "Tạo phòng mới": tab này tự tạo phòng và làm máy chủ
     if (Q.get("tao") && !Q.get("room")) {
       const name = (Q.get("ten") || store.get("kbs-name", "") || "Quản lý").slice(0, 24), watchMe = Q.get("chixem") === "1", missing = Q.get("thieu") === "1";

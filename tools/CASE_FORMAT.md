@@ -81,3 +81,4 @@ Loại nhiệm vụ: `cardHidden {card}` thẻ không bị công khai, `holdsCar
 - `ballot.time.short`, `ballot.motive.short`: chữ ngắn khi xem phiếu; `ballot.motive.scoreText`: dòng tính điểm câu 3 (mặc định "Đúng động cơ"). Câu 2, 3 có thể là câu hỏi bất kỳ (vd "Án mạng hay tai nạn?", "Trăng Khuyết là ai?").
 - `revealStarsAtEnd` ở vòng 1 chỉ mở thẻ ★ của vòng 1; ở vòng 2 mở thẻ ★ của cả hai vòng.
 - Thử cả ván trên trình duyệt: `E2E_FULL=1 VU=<mã> node tools/e2e-case.js`.
+- Vụ có mật khẩu (bản demo): `python3 tools/make_case.py <đường dẫn json> --khoa <mật khẩu>` chỉ ghi dữ liệu mã hóa vào cases/<mã>.js; nguồn JSON để ngoài kho mã. Thử: `MATKHAU=<mk> VU=<mã> node tools/e2e-unlock.js`.

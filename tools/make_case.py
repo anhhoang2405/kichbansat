@@ -98,6 +98,21 @@ def finish(c):
     return c
 
 
+def locked_js(c, password):
+    # vụ có mật khẩu: chỉ ghi dữ liệu đã mã hóa AES-GCM, khóa sinh từ mật khẩu bằng PBKDF2-SHA256 (cases/unlock.js giải mã)
+    import base64
+    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+    from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+    from cryptography.hazmat.primitives import hashes
+    salt, iv, it = os.urandom(16), os.urandom(12), 600000
+    key = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=it).derive(password.encode())
+    data = AESGCM(key).encrypt(iv, json.dumps(c, ensure_ascii=False).encode(), None)
+    b = lambda x: base64.b64encode(x).decode()
+    meta = {"title": c["title"], "players": c["players"], "ver": str(int(time.time())), "iter": it, "salt": b(salt), "iv": b(iv), "data": b(data)}
+    return ("// Vụ có mật khẩu, sinh bởi tools/make_case.py --khoa. Nguồn JSON không để trong kho mã.\nwindow.KBS_LOCKED = window.KBS_LOCKED || {};\nwindow.KBS_LOCKED["
+            + json.dumps(c["id"]) + "] = " + json.dumps(meta) + ";\n")
+
+
 def register(cid):
     p = os.path.join(ROOT, "cases", "list.js"); s = open(p, encoding="utf-8").read()
     m = re.search(r"window\.KBS_CASE_LIST = (\[.*?\]);", s)
@@ -118,12 +133,15 @@ def main():
         c = load_js(a[1]); os.makedirs(os.path.join(ROOT, "tools", "vu-an"), exist_ok=True)
         out = os.path.join(ROOT, "tools", "vu-an", a[1] + ".json")
         json.dump(c, open(out, "w", encoding="utf-8"), ensure_ascii=False, indent=1); print("đã xuất", out); return
+    khoa = None
+    if "--khoa" in a: i = a.index("--khoa"); khoa = a[i + 1]; del a[i:i + 2]
     c = json.load(open(a[0], encoding="utf-8"))
     E = check(c)
     if E:
         print("LỖI (%d):" % len(E)); [print(" -", e) for e in E]; sys.exit(1)
     finish(c)
-    js = "// Sinh tự động bởi tools/make_case.py từ tools/vu-an/" + c["id"] + ".json — sửa file JSON rồi chạy lại.\nwindow.KBS_CASES = window.KBS_CASES || {};\nwindow.KBS_CASES[" + json.dumps(c["id"]) + "] = " + json.dumps(c, ensure_ascii=False, indent=1) + ";\n"
+    if khoa: js = locked_js(c, khoa)
+    else: js = "// Sinh tự động bởi tools/make_case.py từ tools/vu-an/" + c["id"] + ".json — sửa file JSON rồi chạy lại.\nwindow.KBS_CASES = window.KBS_CASES || {};\nwindow.KBS_CASES[" + json.dumps(c["id"]) + "] = " + json.dumps(c, ensure_ascii=False, indent=1) + ";\n"
     open(os.path.join(ROOT, "cases", c["id"] + ".js"), "w", encoding="utf-8").write(js)
     ids = register(c["id"])
     n = sum(len(v) for v in c["cards"].values())
