@@ -109,14 +109,14 @@
     if (h && h.code && Date.now() - h.at < 15000) { $("#homeErr").textContent = "Máy này đang làm chủ phòng " + h.code + " ở một tab khác. Mỗi máy chỉ mở được 1 phòng: quay lại tab đó, hoặc tắt tab đó rồi tạo phòng mới."; return; }
     unlock();
     // ?signal= là máy chủ kết nối riêng để chạy thử (không ai ngoài vào được) nên bỏ qua mật khẩu, trừ khi thêm &khoa=1
-    if (ROOM_LOCK[CASE.id] && (!Q.get("signal") || Q.has("khoa"))) { askRoomPass(name); return; }
+    if (ROOM_LOCK[CASE.id] && !(Date.now() >= ROOM_LOCK[CASE.id].until) && (!Q.get("signal") || Q.has("khoa"))) { askRoomPass(name); return; }
     startHost(KbsNet.randomCode(), name);
   };
   // vụ giới hạn số phòng (Hoa Sứ): tạo phòng phải nhập mật khẩu; mỗi mật khẩu ứng với một mã phòng cố định (tính từ mật khẩu),
   // nên phòng đang mở thì mật khẩu đó không mở thêm được phòng nào. Người được mời vào bằng mã phòng như thường, không cần mật khẩu.
-  // Chỉ lưu dạng băm PBKDF2; đổi mật khẩu thì tính lại bằng tools/room-pass.js.
+  // until: từ mốc này tự bỏ mật khẩu (chơi tự do). Chỉ lưu dạng băm PBKDF2; đổi mật khẩu thì tính lại bằng tools/room-pass.js.
   const ROOM_LOCK = {
-    "hoa-su": { salt: "p0uyfhLdqx5qzgVNl2q7Dg==", iter: 150000, rooms: ["ff54071bf372635dd155866109341f4c", "84362b024cc62f67927ce8a646182501"] },
+    "hoa-su": { until: Date.parse("2026-12-06T00:00:00+07:00"), salt: "p0uyfhLdqx5qzgVNl2q7Dg==", iter: 150000, rooms: ["ff54071bf372635dd155866109341f4c", "84362b024cc62f67927ce8a646182501"] },
   };
   async function roomFromPass(L, pass) {
     const enc = new TextEncoder(), b64 = (x) => Uint8Array.from(atob(x), (ch) => ch.charCodeAt(0));
