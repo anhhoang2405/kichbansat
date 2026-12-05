@@ -108,8 +108,48 @@
     const h = store.get("kbs-hosting", null);
     if (h && h.code && Date.now() - h.at < 15000) { $("#homeErr").textContent = "Máy này đang làm chủ phòng " + h.code + " ở một tab khác. Mỗi máy chỉ mở được 1 phòng: quay lại tab đó, hoặc tắt tab đó rồi tạo phòng mới."; return; }
     unlock();
+    // ?signal= là máy chủ kết nối riêng để chạy thử (không ai ngoài vào được) nên bỏ qua mật khẩu, trừ khi thêm &khoa=1
+    if (ROOM_LOCK[CASE.id] && (!Q.get("signal") || Q.has("khoa"))) { askRoomPass(name); return; }
     startHost(KbsNet.randomCode(), name);
   };
+  // vụ giới hạn số phòng (Hoa Sứ): tạo phòng phải nhập mật khẩu; mỗi mật khẩu ứng với một mã phòng cố định (tính từ mật khẩu),
+  // nên phòng đang mở thì mật khẩu đó không mở thêm được phòng nào. Người được mời vào bằng mã phòng như thường, không cần mật khẩu.
+  // Chỉ lưu dạng băm PBKDF2; đổi mật khẩu thì tính lại bằng tools/room-pass.js.
+  const ROOM_LOCK = {
+    "hoa-su": { salt: "p0uyfhLdqx5qzgVNl2q7Dg==", iter: 150000, rooms: ["ff54071bf372635dd155866109341f4c", "84362b024cc62f67927ce8a646182501"] },
+  };
+  async function roomFromPass(L, pass) {
+    const enc = new TextEncoder(), b64 = (x) => Uint8Array.from(atob(x), (ch) => ch.charCodeAt(0));
+    const base = await crypto.subtle.importKey("raw", enc.encode(pass), "PBKDF2", false, ["deriveBits"]);
+    const k = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt: b64(L.salt), iterations: L.iter, hash: "SHA-256" }, base, 256));
+    const n = L.rooms.indexOf(Array.from(k.slice(0, 16)).map((x) => x.toString(16).padStart(2, "0")).join(""));
+    if (n < 0) return null;
+    const A = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    return { n: n + 1, code: Array.from(k.slice(16, 21)).map((x) => A[x % 32]).join("") };
+  }
+  function askRoomPass(name) {
+    const L = ROOM_LOCK[CASE.id];
+    const o = document.createElement("div"); o.className = "overlay"; o.style.zIndex = 9999;
+    o.innerHTML = '<div class="panel" style="padding:22px;max-width:420px;text-align:center"><p style="font-size:16px;margin-top:0">🔑 Tạo phòng <b></b> cần mật khẩu phòng.</p>' +
+      '<p class="muted" style="font-size:13px;margin-top:0">Chỉ người tạo phòng cần mật khẩu. Bạn bè vào bằng mã phòng hoặc link mời như thường.</p>' +
+      '<input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mật khẩu phòng" style="width:100%;font-size:18px;padding:10px;text-align:center;text-transform:uppercase">' +
+      '<p class="muted" data-err style="min-height:20px;margin:8px 0;color:#ff7b7b"></p><div class="actions" style="justify-content:center"><button class="btn" data-no>Thôi</button><button class="btn primary" data-yes>Tạo phòng</button></div></div>';
+    o.querySelector("b").textContent = CASE.title;
+    const inp = o.querySelector("input"), err = o.querySelector("[data-err]");
+    const go = async () => {
+      const pass = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (!pass) { inp.focus(); return; }
+      err.textContent = "Đang kiểm tra…";
+      let r = null; try { r = await roomFromPass(L, pass); } catch (e) { err.textContent = "Trình duyệt này không kiểm tra được mật khẩu."; return; }
+      if (!r) { err.textContent = "Sai mật khẩu."; inp.select(); return; }
+      o.remove(); toast("Mở phòng số " + r.n + "…");
+      startHost(r.code, name, null, r.n);
+    };
+    o.querySelector("[data-yes]").onclick = go;
+    inp.onkeydown = (e) => { if (e.key === "Enter") go(); };
+    o.querySelector("[data-no]").onclick = () => o.remove();
+    document.body.appendChild(o); setTimeout(() => inp.focus(), 50);
+  }
   $("#joinBtn").onclick = () => {
     const name = needName(); if (!name) return;
     const code = $("#codeIn").value.trim().toUpperCase();
@@ -119,7 +159,7 @@
   $("#codeIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#joinBtn").click(); });
 
   // ================= MÁY CHỦ (người tạo phòng) =================
-  function startHost(code, name, savedState) {
+  function startHost(code, name, savedState, fixedRoom) {
     const state = savedState || KbsEngine.createState(code, CASE.id, PID, name);
     if (savedState) PID = savedState.hostPid, savePid();
     engine = new KbsEngine.Engine(CASE, state);
@@ -133,6 +173,13 @@
       onOpen() { setStatus("online"); hostSync(); },
       onError(kind) {
         if (kind === "code-taken") {
+          if (fixedRoom) { // phòng có mật khẩu: mã cố định đang có người giữ, nghĩa là phòng này đang được chơi
+            const noop = () => {}; host.h = { onOpen: noop, onError: noop, onHello: noop, onLeave: noop, onMessage: noop };
+            try { host.close(); } catch (e) {} clearInterval(hostTimer); clearInterval(hostingBeat); store.del("kbs-hosting"); store.del("kbs-host-" + code); store.del("kbs-host-last");
+            try { sessionStorage.removeItem("kbs-hostroom"); } catch (e) {} engine = null;
+            store.sset("kbs-rejected", "Phòng số " + fixedRoom + " đang có người chơi. Chờ ván đó xong (chủ phòng tắt trang) hoặc dùng mật khẩu của phòng còn lại.");
+            const u = new URL(location.href); u.searchParams.delete("room"); location.href = u.toString(); return;
+          }
           if (savedState) { setStatus("bad"); toast("Mã phòng cũ vẫn đang bị giữ, thử lại sau ít giây…"); setTimeout(() => host.open(), 5000); return; }
           host.close(); const nc = KbsNet.randomCode(); state.code = nc; startHost(nc, name, state); return;
         }
