@@ -1,0 +1,325 @@
+// Máy chủ ván chơi Kịch bản sát.
+// Giữ mọi phòng và chạy luật chơi (engine.js) ngay trên máy chủ: người tạo phòng tắt trang thì phòng vẫn sống.
+// Trình duyệt nối tới đây bằng WebSocket. Thoại đi qua LiveKit (cài cùng máy), máy chủ này chỉ cấp vé vào kênh thoại.
+//
+// Biến môi trường:
+//   PORT            cổng nghe (mặc định 8787)
+//   DATA_DIR        nơi lưu phòng để khởi động lại không mất ván (mặc định ./data)
+//   LIVEKIT_URL     địa chỉ wss:// của LiveKit cho trình duyệt (bỏ trống = tắt thoại)
+//   LIVEKIT_KEY, LIVEKIT_SECRET   khóa API của LiveKit
+"use strict";
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const { WebSocketServer } = require("ws");
+
+const ROOT = path.join(__dirname, "..");
+const { Engine, createState } = require(path.join(ROOT, "engine.js"));
+const PORT = Number(process.env.PORT || 8787);
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+const LK = { url: process.env.LIVEKIT_URL || "", key: process.env.LIVEKIT_KEY || "", secret: process.env.LIVEKIT_SECRET || "" };
+const MAX_CASE_BYTES = 3 * 1024 * 1024;
+
+// mã người xem/quản lý: chỉ lưu dạng băm trong app.js, máy chủ đọc từ đó để khỏi phải sửa hai nơi
+function readWatchHash() {
+  try { const m = fs.readFileSync(path.join(ROOT, "app.js"), "utf8").match(/WATCH_HASH\s*=\s*"([0-9a-f]{64})"/); if (m) return m[1]; } catch (e) {}
+  return null;
+}
+let WATCH_HASH = readWatchHash();
+const sha256 = (t) => crypto.createHash("sha256").update(String(t)).digest("hex");
+const okKey = (k) => { WATCH_HASH = readWatchHash() || WATCH_HASH; return !!(k && WATCH_HASH && sha256(k) === WATCH_HASH); }; // đọc lại mỗi lần: đổi mã trong app.js không cần khởi động lại
+
+const rooms = new Map(); // code -> Room
+const sockets = new Set();
+let dirty = false;
+
+// ================= PHÒNG =================
+function Room(code, caseData, state) {
+  this.code = code; this.caseData = caseData;
+  this.engine = new Engine(caseData, state);
+  this.conns = {}; // pid -> ws
+  this.lastView = {};
+  this.aloneSince = Date.now();
+}
+Room.prototype.send = function (pid, msg) {
+  const ws = this.conns[pid]; if (!ws || ws.readyState !== 1) return;
+  if (msg.t === "view") { const j = JSON.stringify(msg.view); if (this.lastView[pid] === j) return; this.lastView[pid] = j; }
+  sendWs(ws, msg);
+};
+Room.prototype.sync = function () {
+  const e = this.engine, fx = e.takeFx(), pids = e.s.order.concat(e.watcherIds());
+  fx.forEach((f) => (f.to ? [f.to] : pids).forEach((p) => { if (p !== f.except) this.send(p, { t: "fx", fx: f }); }));
+  pids.forEach((p) => { if (this.conns[p]) this.send(p, { t: "view", view: e.viewFor(p) }); });
+  dirty = true;
+};
+Room.prototype.reject = function (pid, text) {
+  const ws = this.conns[pid]; if (!ws) return;
+  sendWs(ws, { t: "rejected", text });
+  delete this.conns[pid]; ws.room = null;
+  setTimeout(() => { try { ws.close(); } catch (e) {} }, 500);
+};
+Room.prototype.onlineOthers = function () {
+  const s = this.engine.s;
+  return s.order.filter((x) => s.players[x].online).length + Object.values(s.watchers || {}).filter((w) => w.online && !w.secret).length;
+};
+// người nhận quyền chủ phòng: ưu tiên người chơi đang kết nối, rồi người xem thường (không chọn quản lý bí mật)
+Room.prototype.pickHeir = function (except) {
+  const s = this.engine.s, live = (pid) => pid !== except && this.conns[pid];
+  return s.order.find((pid) => s.players[pid].online && live(pid)) || Object.values(s.watchers || {}).filter((w) => !w.secret && w.online && live(w.pid)).map((w) => w.pid)[0] || null;
+};
+Room.prototype.info = function () {
+  const e = this.engine, s = e.s, ph = e.phaseDef(), C = this.caseData;
+  return {
+    ver: 2, code: s.code, caseId: C.id, title: C.title, phase: s.phase, phaseName: ph ? ph.name : "Phòng chờ", total: C.phases.length,
+    remaining: e.remaining(), paused: !!s.paused, locked: !!s.locked, final: !!(ph && ph.final),
+    players: s.order.map((pid) => { const p = s.players[pid], ch = p.charId && C.characters.find((x) => x.id === p.charId); return { pid, name: p.name, char: ch ? ch.name : "", online: !!p.online, voice: !!p.voice, muted: !!p.muted, host: pid === s.hostPid }; }),
+    watchers: Object.values(s.watchers || {}).map((w) => ({ pid: w.pid, name: w.name, online: !!w.online, admin: !!w.secret, host: w.pid === s.hostPid })),
+  };
+};
+function closeRoom(room, text) {
+  Object.keys(room.conns).forEach((pid) => room.reject(pid, text || "Phòng " + room.code + " đã đóng."));
+  rooms.delete(room.code); dirty = true;
+  adminBroadcast({ t: "closed", code: room.code });
+}
+
+// ================= NGƯỜI VÀO PHÒNG =================
+function onHello(ws, msg) {
+  const code = String(msg.room || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 12);
+  const pid = String(msg.pid || "").slice(0, 40), pname = String(msg.name || "").slice(0, 24);
+  if (!code || !pid) return sendWs(ws, { t: "rejected", text: "Thiếu mã phòng." });
+  let room = rooms.get(code);
+  if (!room) {
+    if (!msg.create) return sendWs(ws, { t: "rejected", text: "Không tìm thấy phòng " + code + ". Kiểm tra lại mã, hoặc phòng đã đóng." });
+    const c = msg.create;
+    if (!c || typeof c !== "object" || !c.id || !Array.isArray(c.phases) || !Array.isArray(c.characters) || !c.cards) return sendWs(ws, { t: "rejected", text: "Dữ liệu vụ án không hợp lệ." });
+    if (JSON.stringify(c).length > MAX_CASE_BYTES) return sendWs(ws, { t: "rejected", text: "Vụ án quá lớn." });
+    room = new Room(code, c, createState(code, c.id, pid, pname || "Chủ phòng"));
+    rooms.set(code, room);
+    log("tạo phòng " + code + " (" + c.id + ")");
+  } else if (msg.create && room.engine.s.hostPid !== pid && !room.engine.s.players[pid] && !room.engine.isWatcher(pid)) {
+    return sendWs(ws, { t: "taken" }); // mã ngẫu nhiên bị trùng: trình duyệt tự lấy mã khác
+  }
+  const e = room.engine;
+  // máy này đang mở ở chỗ khác (tab cũ): cắt kết nối cũ
+  const old = room.conns[pid];
+  if (old && old !== ws) { old.room = null; try { old.close(); } catch (x) {} }
+  if (ws.room && ws.room !== room) leaveSocket(ws);
+  const attach = () => { room.conns[pid] = ws; ws.room = room; ws.pid = pid; delete room.lastView[pid]; };
+
+  if (msg.watch) {
+    if (!okKey(msg.watch)) return sendWs(ws, { t: "rejected", text: "Mã người xem không đúng." });
+    const r = e.watchJoin(pid, pname);
+    if (!r.ok) return sendWs(ws, { t: "rejected", text: r.err });
+    attach(); room.sync(); ambience(room, pid); return;
+  }
+  // ván đã chạy mà máy lạ vào với đúng tên một người đang rớt mạng (vd. mở link bằng trình duyệt khác): trả lại ghế cũ
+  if (e.s.phase >= 0 && !e.s.players[pid] && !e.isWatcher(pid)) {
+    const norm = (x) => String(x || "").trim().toLowerCase();
+    const oldPid = e.s.order.find((q) => e.s.players[q] && norm(e.s.players[q].name) === norm(pname) && !(e.s.banned || {})[q]);
+    if (oldPid && !room.conns[oldPid]) return sendWs(ws, { t: "adopt", pid: oldPid });
+    if (oldPid) return sendWs(ws, { t: "rejected", text: "Tên này đang có người dùng trong ván. Nếu đó là bạn trên máy khác, hãy tắt trang ở máy cũ rồi vào lại sau 15 giây." });
+  }
+  const r = e.join(pid, pname);
+  if (!r.ok) return sendWs(ws, { t: "rejected", text: r.err + (e.s.phase >= 0 ? " Nếu bạn là người chơi bị rớt, hãy nhập đúng tên cũ." : "") });
+  attach(); room.sync(); ambience(room, pid);
+}
+// người vào lại giữa chừng: phát lại âm nền của vòng hiện tại
+function ambience(room, pid) { const ph = room.engine.phaseDef(); if (ph) room.send(pid, { t: "fx", fx: { kind: "ambience", name: ph.ambience } }); }
+
+function leaveSocket(ws) {
+  const room = ws.room, pid = ws.pid; if (!room) return;
+  ws.room = null;
+  if (room.conns[pid] !== ws) return;
+  delete room.conns[pid]; delete room.lastView[pid];
+  if (!rooms.has(room.code)) return;
+  room.engine.setOnline(pid, false);
+  room.sync();
+}
+
+// ================= HÀNH ĐỘNG TRONG VÁN =================
+function act(room, pid, msg) {
+  const engine = room.engine, s = engine.s;
+  const isHost = engine.isBoss(pid); // chủ phòng hoặc quản lý
+  if (engine.isWatcher(pid) && msg.t !== "voice" && msg.t !== "leave" && !(isHost && ["start", "allowMissing", "lock", "shuffle", "pause", "add", "next", "kick", "muteP", "announce", "toWatch", "toPlay", "done", "chat", "voice"].includes(msg.t))) return;
+  switch (msg.t) {
+    case "leave": { // tự bấm Rời phòng
+      const w = engine.isWatcher(pid) && s.watchers[pid], p = s.players[pid];
+      if (pid === s.hostPid) { // chủ phòng rời: chuyển quyền cho người khác, không ai còn thì đóng phòng
+        const heir = room.pickHeir(pid);
+        if (!heir) { closeRoom(room, "Chủ phòng đã rời, phòng " + room.code + " đã đóng."); return; }
+        const hn = (s.players[heir] || s.watchers[heir]).name, me = p || w;
+        if (p) { if (s.phase < 0) { delete s.players[pid]; s.order = s.order.filter((x) => x !== pid); } else p.online = false; }
+        else if (w) delete s.watchers[pid];
+        s.hostPid = heir;
+        engine.log("Chủ phòng " + (me ? me.name : "") + " đã rời. " + hn + " làm chủ phòng.", { kind: "phase" });
+        engine.emit({ kind: "toast", text: "Chủ phòng đã rời. " + hn + " làm chủ phòng." });
+      } else if (w) { delete s.watchers[pid]; if (!w.secret) engine.log(w.name + " đã rời phòng."); }
+      else if (p) {
+        if (s.phase < 0) { delete s.players[pid]; s.order = s.order.filter((x) => x !== pid); }
+        else engine.setOnline(pid, false); // giữa ván: giữ ghế (vai, thẻ) để ván vẫn chạy
+        engine.log(p.name + " đã rời phòng.");
+      }
+      const ws = room.conns[pid]; delete room.conns[pid]; delete room.lastView[pid]; if (ws) ws.room = null;
+    } break;
+    case "toWatch": if (isHost) engine.makeWatcher(msg.pid); break;
+    case "toPlay": if (isHost) { const r = engine.makePlayer(msg.pid); if (r.err) engine.emit({ to: pid, kind: "toast", text: r.err }); } break;
+    case "pick": engine.pick(pid, msg.charId); break;
+    case "shuffle": if (isHost) engine.shuffleSeats(); break;
+    case "allowMissing": if (isHost) s.allowMissing = !!msg.on; break;
+    case "start": if (isHost) { const r = engine.start(Number(msg.pace) || 1); if (!r.ok) engine.emit({ to: pid, kind: "toast", text: r.why }); } break;
+    case "ready": engine.setReady(pid, msg.on); break;
+    case "search": engine.search(pid, msg.loc); break;
+    case "reveal": engine.revealCard(pid, msg.id); break;
+    case "give": engine.giveCard(pid, msg.id, msg.to); break;
+    case "chat": engine.chat(pid, msg.text, msg.to); break;
+    case "vote": engine.vote(pid, msg.ballot || {}); break;
+    case "hint": engine.requestHint(pid); break;
+    case "voice": engine.setVoice(pid, msg.on, msg.muted); break;
+    case "done": engine.doneSpeaking(pid); break;
+    case "pause": if (isHost) engine.pause(!!msg.on); break;
+    case "add": if (isHost) engine.addTime(5); break;
+    case "next": if (isHost) engine.next(); break;
+    case "muteP": if (isHost && s.players[msg.pid]) { s.players[msg.pid].muted = true; engine.emit({ to: msg.pid, kind: "forceMute" }); } break;
+    case "announce": if (isHost && msg.text) { const t = String(msg.text).slice(0, 300); engine.log("📢 Quản lý: " + t, { kind: "phase" }); engine.emit({ kind: "toast", text: "📢 " + t }); engine.emit({ kind: "sfx", name: "message" }); } break;
+    case "kick": if (isHost && msg.pid !== pid && msg.pid !== s.hostPid && s.players[msg.pid] && (s.phase < 0 || engine.isAdmin(pid) || (pid === s.hostPid && msg.admin))) {
+      const nm = s.players[msg.pid].name;
+      if (s.phase < 0) { delete s.players[msg.pid]; s.order = s.order.filter((x) => x !== msg.pid); }
+      else engine.setOnline(msg.pid, false);
+      (s.banned = s.banned || {})[msg.pid] = 1;
+      room.reject(msg.pid, "Chủ phòng đã mời bạn ra khỏi phòng này.");
+      engine.log(nm + " đã bị mời ra khỏi phòng.");
+    } break;
+    case "lock": if (isHost) { s.locked = !!msg.on; engine.log(msg.on ? "Chủ phòng đã khóa phòng: không nhận thêm người." : "Chủ phòng đã mở lại phòng."); } break;
+    default: return;
+  }
+  room.sync();
+}
+
+// ================= VÉ VÀO KÊNH THOẠI (LiveKit) =================
+const b64u = (x) => Buffer.from(typeof x === "string" ? x : JSON.stringify(x)).toString("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+function voiceToken(room, pid) {
+  if (!LK.url || !LK.key || !LK.secret) return null;
+  const e = room.engine, s = e.s, w = e.isWatcher(pid) && s.watchers[pid];
+  const talk = !!s.players[pid] || e.watcherTalks(pid);
+  const now = Math.floor(Date.now() / 1000);
+  const claims = {
+    iss: LK.key, sub: pid, nbf: now - 10, exp: now + 6 * 3600, name: (s.players[pid] || w || {}).name || "",
+    video: { room: "kbs-" + room.code, roomJoin: true, canPublish: talk, canSubscribe: true, canPublishData: false, hidden: !!(w && w.secret && !talk) },
+  };
+  const head = b64u({ alg: "HS256", typ: "JWT" }), body = b64u(claims);
+  const sig = crypto.createHmac("sha256", LK.secret).update(head + "." + body).digest("base64").replace(/=+$/, "").replace(/\+/g, "-").replace(/\//g, "_");
+  return { url: LK.url, token: head + "." + body + "." + sig };
+}
+
+// ================= SẢNH CHUNG & TRANG QUẢN LÝ =================
+function lobbySummary() {
+  const people = new Set();
+  sockets.forEach((ws) => { if (ws.lobbyId && !ws.isAdmin && ws.lobbyId !== "quanly") people.add(ws.lobbyId); }); // mỗi trang mở có đúng một đường nối sảnh
+  const list = [...rooms.values()].map((r) => {
+    const e = r.engine, s = e.s, ph = e.phaseDef();
+    const online = s.order.filter((x) => s.players[x].online).length + (e.isWatcher(s.hostPid) && s.watchers[s.hostPid].online ? 1 : 0);
+    return { code: s.code, caseId: r.caseData.id, title: r.caseData.title, phase: s.phase, phaseName: ph ? ph.name : "Phòng chờ", seated: s.order.length, need: r.caseData.players, online, locked: !!s.locked, final: !!(ph && ph.final) };
+  }).filter((r) => r.online > 0);
+  return {
+    online: people.size,
+    playing: list.reduce((n, r) => n + (r.phase >= 0 && !r.final ? r.online : 0), 0),
+    rooms: list.map((r) => Object.assign(r, { open: r.phase < 0 && !r.locked && r.seated < r.need })),
+  };
+}
+function adminBroadcast(msg) { sockets.forEach((ws) => { if (ws.isAdmin) sendWs(ws, msg); }); }
+
+// ================= KẾT NỐI =================
+function sendWs(ws, msg) { if (ws.readyState === 1) try { ws.send(JSON.stringify(msg)); } catch (e) {} }
+function onMessage(ws, msg) {
+  ws.seen = Date.now();
+  switch (msg.t) {
+    case "ping": return sendWs(ws, { t: "pong" });
+    case "hello": return onHello(ws, msg);
+    case "lobby": ws.lobbyId = String(msg.id || "").slice(0, 40) || null; ws.wantLobby = true; return sendWs(ws, { t: "sum", s: lobbySummary() });
+    case "voiceToken": { const r = ws.room; if (!r || r.conns[ws.pid] !== ws) return sendWs(ws, { t: "voiceToken", err: "not-in-room" }); return sendWs(ws, Object.assign({ t: "voiceToken" }, voiceToken(r, ws.pid) || { err: "no-voice" })); }
+    case "admin": {
+      if (!okKey(msg.key)) return sendWs(ws, { t: "adminErr", text: "Mã quản lý không đúng." });
+      ws.isAdmin = true; ws.wantLobby = true;
+      sendWs(ws, { t: "adminOk" }); sendAdminRooms(ws, true); return;
+    }
+    case "cmd": {
+      if (!ws.isAdmin) return;
+      const room = rooms.get(String(msg.code || "")); if (!room) return sendWs(ws, { t: "closed", code: msg.code });
+      const c = Object.assign({}, msg.cmd || {}, { admin: true });
+      if (c.t === "close") { closeRoom(room, "Quản lý đã đóng phòng " + room.code + "."); return; }
+      if (["pause", "add", "next", "kick", "muteP", "announce", "lock"].includes(c.t)) act(room, room.engine.s.hostPid, c);
+      return;
+    }
+  }
+  const room = ws.room;
+  if (room && room.conns[ws.pid] === ws) act(room, ws.pid, msg);
+}
+function sendAdminRooms(ws, force) {
+  const list = [...rooms.values()].map((r) => r.info()), j = JSON.stringify(list);
+  if (!force && ws.lastRooms === j) return; ws.lastRooms = j;
+  sendWs(ws, { t: "rooms", list });
+}
+
+const server = http.createServer((req, res) => {
+  if (req.url === "/health" || req.url === "/") {
+    res.writeHead(200, { "content-type": "text/plain; charset=utf-8", "access-control-allow-origin": "*" });
+    res.end("ok " + rooms.size + " phòng, " + sockets.size + " kết nối\n"); return;
+  }
+  res.writeHead(404); res.end();
+});
+const wss = new WebSocketServer({ server, path: "/ws", maxPayload: MAX_CASE_BYTES + 65536, perMessageDeflate: { threshold: 1024 } });
+wss.on("connection", (ws) => {
+  ws.seen = Date.now(); sockets.add(ws);
+  ws.on("message", (data) => {
+    let msg; try { msg = JSON.parse(data); } catch (e) { return; }
+    if (!msg || typeof msg !== "object" || typeof msg.t !== "string") return;
+    try { onMessage(ws, msg); } catch (e) { log("lỗi xử lý " + msg.t + ": " + (e && e.stack || e)); }
+  });
+  ws.on("close", () => { sockets.delete(ws); leaveSocket(ws); });
+  ws.on("error", () => {});
+});
+
+// ================= NHỊP 1 GIÂY =================
+setInterval(() => {
+  const now = Date.now();
+  rooms.forEach((room) => {
+    try { if (room.engine.tick()) room.sync(); } catch (e) { log("lỗi tick " + room.code + ": " + e); }
+    // không còn ai: phòng chờ đóng sau 15 phút, ván đang chơi giữ 3 tiếng để mọi người kịp quay lại
+    if (room.onlineOthers() > 0) room.aloneSince = now;
+    else if (now - room.aloneSince > (room.engine.s.phase >= 0 && !(room.engine.phaseDef() || {}).final ? 3 * 3600e3 : 15 * 60e3)) { log("đóng phòng trống " + room.code); closeRoom(room, "Phòng " + room.code + " đã tự đóng vì để trống quá lâu."); }
+  });
+  // máy im quá 30 giây (mất sóng mà không báo): cắt để bảng người chơi hiện đúng
+  sockets.forEach((ws) => { if (now - ws.seen > 30000) try { ws.terminate(); } catch (e) {} });
+}, 1000);
+setInterval(() => {
+  const sum = lobbySummary();
+  sockets.forEach((ws) => { if (ws.wantLobby) { const j = JSON.stringify(sum); if (ws.lastSum !== j) { ws.lastSum = j; sendWs(ws, { t: "sum", s: sum }); } } if (ws.isAdmin) sendAdminRooms(ws); });
+}, 2000);
+
+// ================= LƯU PHÒNG (khởi động lại không mất ván) =================
+const SAVE = path.join(DATA_DIR, "rooms.json");
+function save() {
+  if (!dirty) return; dirty = false;
+  const out = {}; rooms.forEach((r) => { out[r.code] = { state: r.engine.s, caseData: r.caseData }; });
+  try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(SAVE + ".tmp", JSON.stringify(out)); fs.renameSync(SAVE + ".tmp", SAVE); } catch (e) { log("không lưu được: " + e); }
+}
+function load() {
+  try {
+    const all = JSON.parse(fs.readFileSync(SAVE, "utf8"));
+    Object.keys(all).forEach((code) => {
+      const { state, caseData } = all[code];
+      Object.values(state.players || {}).forEach((p) => { p.online = false; p.voice = false; });
+      Object.values(state.watchers || {}).forEach((w) => { w.online = false; w.voice = false; });
+      rooms.set(code, new Room(code, caseData, state));
+    });
+    log("đã khôi phục " + rooms.size + " phòng");
+  } catch (e) {}
+}
+setInterval(save, 5000);
+function shutdown() { log("tắt máy chủ, lưu phòng…"); dirty = true; save(); process.exit(0); }
+process.on("SIGTERM", shutdown); process.on("SIGINT", shutdown);
+function log(t) { console.log(new Date().toISOString() + " " + t); }
+
+load();
+server.listen(PORT, () => log("máy chủ ván chơi chạy ở cổng " + PORT + (LK.url ? ", thoại: " + LK.url : ", chưa bật thoại")));

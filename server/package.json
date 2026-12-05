@@ -1,0 +1,9 @@
+{
+  "name": "kichbansat-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Máy chủ ván chơi Kịch bản sát: giữ phòng, chạy luật chơi, cấp vé vào kênh thoại LiveKit.",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": { "ws": "^8.18.0" }
+}

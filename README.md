@@ -44,3 +44,14 @@ node peer-server.js &            # máy chủ kết nối cục bộ ở cổng 
 node engine-test.js              # chạy luật chơi từ đầu tới cuối
 node e2e.js                      # 5 trình duyệt chơi hết một ván
 ```
+
+## Máy chủ thật (từ 12/2026)
+
+Khi `config.js` có `window.KBS_SERVER = "wss://…"`, web chạy chế độ có máy chủ: phòng và luật chơi nằm trên máy chủ
+(`server/server.js`, dùng lại `engine.js`), ai tắt trang phòng cũng không sập; thoại đi qua LiveKit (`voice-lk.js`).
+Để trống thì web chạy kiểu cũ (P2P PeerJS). Thử nhanh: thêm `?server=ws://localhost:8787` vào link, `?p2p=1` để ép kiểu cũ.
+
+- Cài máy chủ: trên Ubuntu mới, chạy bằng root `curl -fsSL https://raw.githubusercontent.com/danghoangtnh-lab/kichbansat/main/server/install.sh | bash`
+  (cài Node, LiveKit có TURN, Caddy HTTPS với tên miền miễn phí `<ip>.sslip.io`, tự kéo code từ `main` mỗi 2 phút).
+- Phòng được lưu ở `/var/lib/kichbansat/rooms.json`: khởi động lại máy chủ không mất ván.
+- Thử: `python3 -m http.server 8080`, `node server/server.js`, `livekit-server --dev --node-ip 127.0.0.1`, rồi `RESTART=… node tools/e2e-server.js`.

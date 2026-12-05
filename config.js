@@ -1,0 +1,3 @@
+// Địa chỉ máy chủ ván chơi (WebSocket). Để trống thì web chạy kiểu cũ: máy người tạo phòng làm máy chủ (P2P).
+// Thử nhanh không sửa file: thêm ?server=ws://localhost:8787/ws vào đường link; ?p2p=1 để ép chạy kiểu cũ.
+window.KBS_SERVER = "";

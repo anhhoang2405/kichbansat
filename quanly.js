@@ -28,7 +28,27 @@
 
   function setNet(t, ok) { const el = $("#netState"); el.textContent = t; el.style.background = ok ? "rgba(60,160,90,.35)" : "rgba(180,60,60,.35)"; }
 
+  // có máy chủ thật: hỏi thẳng máy chủ danh sách phòng và gửi lệnh qua máy chủ
+  let sock = null;
+  function openServer() {
+    setNet("Đang kết nối…", false);
+    sock = new KbsNet.Sock({
+      onOpen() { sock.raw({ t: "admin", key: KEY }); },
+      onStatus(s) { if (s === "lost") setNet("Mất kết nối với máy chủ, đang thử lại…", false); },
+      onMessage(m) {
+        if (m.t === "adminOk") { setNet("● Đang theo dõi mọi phòng trên máy chủ", true); log("Trang quản lý đã sẵn sàng."); return; }
+        if (m.t === "adminErr") { setNet(m.text, false); return; }
+        if (m.t === "closed" && rooms[m.code]) { delete rooms[m.code]; log("Đã đóng phòng " + m.code + "."); render(); return; }
+        if (m.t !== "rooms") return;
+        const seen = {};
+        (m.list || []).forEach((info) => { seen[info.code] = 1; if (!rooms[info.code]) log("Phòng " + info.code + " đang mở."); rooms[info.code] = { info, conn: { open: true }, at: Date.now(), gone: false }; });
+        Object.keys(rooms).forEach((c) => { if (!seen[c]) delete rooms[c]; });
+        render();
+      },
+    });
+  }
   function open() {
+    if (KbsNet.mode === "server") { openServer(); return; }
     if (peer) try { peer.destroy(); } catch (e) {}
     setNet("Đang kết nối…", false);
     peer = new Peer(KbsNet.ADMIN_ID, KbsNet.peerConfig());
@@ -58,6 +78,7 @@
 
   function cmd(code, c) {
     const r = rooms[code]; if (!r || !r.conn || !r.conn.open) { alert("Phòng này đang mất liên lạc."); return; }
+    if (sock) { if (!sock.send({ t: "cmd", code, cmd: c })) alert("Đang mất kết nối với máy chủ, thử lại sau ít giây."); return; }
     try { r.conn.send({ t: "cmd", cmd: c }); } catch (e) {}
   }
   const mmss = (ms) => { if (ms == null) return ""; const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
