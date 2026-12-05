@@ -337,28 +337,49 @@
     engine = null;
     setTimeout(() => { try { host.close(); } catch (e) {} location.href = location.pathname + (Q.get("signal") ? "?signal=" + Q.get("signal") + "&dev=1" : ""); }, 1200);
   }
-  // bấm Rời phòng: quên phòng và định danh trên máy này để không tự nối lại; chủ phòng rời thì đóng phòng (trả lại mã/mật khẩu phòng)
+  // bấm Rời phòng: quên phòng trên tab này để không tự nối lại. Định danh vẫn giữ: nhập lại mã phòng là về đúng vai cũ.
   function forgetRoom() {
-    try { ["kbs-room", "kbs-hostroom", "kbs-pid"].forEach((k) => sessionStorage.removeItem(k)); } catch (e) {}
-    store.del("kbs-pid"); store.del("kbs-lastroom");
+    try { ["kbs-room", "kbs-hostroom"].forEach((k) => sessionStorage.removeItem(k)); } catch (e) {}
+    store.del("kbs-lastroom");
+  }
+  function goHome() { const u = new URL(location.href); u.searchParams.delete("room"); location.href = u.toString(); }
+  // người nhận quyền chủ phòng: ưu tiên người chơi đang kết nối, rồi người xem thường (không chọn quản lý bí mật)
+  function pickHeir() {
+    const s = engine.s, live = (pid) => pid !== PID && host.idle(pid) < 12000;
+    return s.order.find((pid) => s.players[pid].online && live(pid)) || Object.values(s.watchers || {}).map((w) => w).filter((w) => !w.secret && w.online && live(w.pid)).map((w) => w.pid)[0] || null;
+  }
+  // chủ phòng rời: gửi toàn bộ ván cho người mới, người đó tải lại trang và làm máy chủ với đúng mã phòng cũ; mọi người tự nối lại
+  function handOver(heir) {
+    const s = engine.s, me = s.players[PID] || (s.watchers || {})[PID], heirName = (s.players[heir] || s.watchers[heir]).name;
+    if (s.players[PID]) { if (s.phase < 0) { delete s.players[PID]; s.order = s.order.filter((x) => x !== PID); } else s.players[PID].online = false; }
+    else if (s.watchers && s.watchers[PID]) delete s.watchers[PID];
+    engine.log("Chủ phòng " + (me ? me.name : "") + " đã rời. " + heirName + " làm chủ phòng.", { kind: "phase" });
+    engine.emit({ kind: "toast", text: "Chủ phòng đã rời. " + heirName + " làm chủ phòng, đang nối lại…" });
+    hostSync();
+    s.hostPid = heir;
+    host.send(heir, { t: "becomeHost", state: JSON.parse(JSON.stringify(s)) });
+    const code = s.code;
+    clearInterval(hostTimer); clearInterval(hostingBeat); clearInterval(boss.timer); store.del("kbs-hosting");
+    store.del("kbs-host-" + code); store.del("kbs-host-last"); forgetRoom();
+    const noop = () => {}; host.h = { onOpen: noop, onError: noop, onHello: noop, onLeave: noop, onMessage: noop };
+    engine = null;
+    setTimeout(() => { try { host.close(); } catch (e) {} goHome(); }, 1500);
   }
   async function leaveRoom() {
     const v = ui.view, playing = !!(v && v.phase >= 0 && !(CASE.phases[v.phase] || {}).final);
     if (engine) {
-      const txt = playing ? "Bạn là chủ phòng. Rời đi sẽ ĐÓNG PHÒNG, ván đang chơi kết thúc và mọi người bị đưa về trang chủ. Vẫn rời?" : "Bạn là chủ phòng. Rời đi sẽ đóng phòng, mọi người trong phòng chờ được đưa về trang chủ. Vẫn rời?";
-      if (!(await ask(txt))) return;
+      const heir = pickHeir(), hn = heir && (engine.s.players[heir] || engine.s.watchers[heir]).name;
+      if (!(await ask(heir ? "Bạn là chủ phòng. Rời đi thì " + hn + " sẽ làm chủ phòng, mọi người vẫn ở lại" + (playing ? " và ván vẫn tiếp tục" : "") + ". Vẫn rời?" : "Phòng không còn ai khác, rời đi sẽ đóng phòng. Vẫn rời?"))) return;
       if (!engine) return;
-      closeRoomByAdmin("Chủ phòng đã rời, phòng " + engine.s.code + " đã đóng.", true);
-      toast("Đang đóng phòng…");
+      const h2 = pickHeir();
+      if (h2) { toast("Đang chuyển quyền chủ phòng…"); handOver(h2); }
+      else { closeRoomByAdmin("Chủ phòng đã rời, phòng " + engine.s.code + " đã đóng.", true); toast("Đang đóng phòng…"); }
       return;
     }
-    if (!(await ask(playing && !(v && v.watch) ? "Rời phòng giữa ván? Vai của bạn sẽ bị bỏ trống. Muốn vào lại thì nhập mã phòng và đúng tên cũ." : "Rời phòng và về trang chủ?"))) return;
+    if (!(await ask(playing && !(v && v.watch) ? "Rời phòng giữa ván? Vai của bạn vẫn được giữ: muốn vào lại thì nhập mã phòng " + v.code + " ở trang chủ." : "Rời phòng và về trang chủ?"))) return;
     try { client && client.send({ t: "leave" }); } catch (e) {}
     forgetRoom();
-    setTimeout(() => {
-      try { client && client.close(); } catch (e) {}
-      const u = new URL(location.href); u.searchParams.delete("room"); location.href = u.toString();
-    }, 400);
+    setTimeout(() => { try { client && client.close(); } catch (e) {} goHome(); }, 400);
   }
   $("#leaveBtn").onclick = leaveRoom;
   function bossReport(force) {
@@ -412,6 +433,11 @@
     }
     if (msg.t === "view") { ui.view = msg.view; ui.receivedAt = Date.now(); render(); }
     else if (msg.t === "fx") handleFx(msg.fx);
+    else if (msg.t === "becomeHost" && client && msg.state && msg.state.hostPid === PID) {
+      const st = msg.state; store.set("kbs-host-" + st.code, st); store.sset("kbs-hostroom", st.code);
+      toast("Bạn đã được giao quyền chủ phòng. Giữ trang này mở suốt ván nhé."); try { client.close(); } catch (e) {} client = null;
+      setTimeout(() => location.reload(), 800);
+    }
     else if (msg.t === "adopt" && client && msg.pid) { PID = client.pid = String(msg.pid); savePid(); toast("Đã nhận lại vai cũ của bạn, đang vào lại…"); try { client.conn.close(); } catch (e) {} }
     else if (msg.t === "rejected") { toast(msg.text); store.sset("kbs-rejected", msg.text); setTimeout(() => location.href = location.pathname + location.search.replace(/([?&])room=[^&]*/, "$1"), 2500); }
   }
