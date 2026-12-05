@@ -414,7 +414,7 @@
       watch: watch || undefined,
       onStatus(s) {
         setStatus(s === "online" ? "online" : s === "connecting" ? "connecting" : "bad");
-        if (s === "missing") toast("Không tìm thấy phòng " + code + ". Kiểm tra lại mã, hoặc chủ phòng chưa mở trang.");
+        if (s === "missing") toast(ui.view ? "Máy chủ phòng " + code + " đã tắt hoặc rớt mạng. Chờ chủ phòng mở lại web và bấm \"Tiếp tục làm chủ phòng\", trang này sẽ tự nối lại." : "Không tìm thấy phòng " + code + ". Kiểm tra lại mã, hoặc chủ phòng chưa mở trang.");
         if (s === "lost") toast("Mất kết nối với chủ phòng, đang nối lại…");
       },
       onMessage,
