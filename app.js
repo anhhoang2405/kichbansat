@@ -274,7 +274,7 @@
     if (msg.t === "view") { ui.view = msg.view; ui.receivedAt = Date.now(); render(); }
     else if (msg.t === "fx") handleFx(msg.fx);
     else if (msg.t === "adopt" && client && msg.pid) { PID = client.pid = String(msg.pid); savePid(); toast("Đã nhận lại vai cũ của bạn, đang vào lại…"); try { client.conn.close(); } catch (e) {} }
-    else if (msg.t === "rejected") { toast(msg.text); setTimeout(() => location.href = location.pathname + location.search.replace(/([?&])room=[^&]*/, "$1"), 2500); }
+    else if (msg.t === "rejected") { toast(msg.text); store.sset("kbs-rejected", msg.text); setTimeout(() => location.href = location.pathname + location.search.replace(/([?&])room=[^&]*/, "$1"), 2500); }
   }
 
   function handleFx(f) {
@@ -1001,6 +1001,8 @@
 
   KbsAudio.setCase(CASE.id);
   renderHome();
+  // lý do lần trước bị từ chối vào phòng: hiện rõ ở trang chủ (thông báo nhanh dễ bị lỡ khi trang tải lại)
+  (function () { const r = store.sget("kbs-rejected"); if (r) { $("#homeErr").textContent = "Không vào được phòng: " + r; try { sessionStorage.removeItem("kbs-rejected"); } catch (e) {} } })();
   setRain("dark");
   // tải lại trang giữa ván: tự vào lại phòng
   (function autoRejoin() {

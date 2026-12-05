@@ -54,7 +54,7 @@
     if (s.banned && s.banned[pid]) return { ok: false, err: "Bạn đã bị mời ra khỏi phòng này." };
     if (s.players[pid]) { s.players[pid].online = true; s.players[pid].voice = false; s.players[pid].name = name; return { ok: true }; }
     if (s.banned && s.banned[pid]) return { ok: false, err: "Chủ phòng đã mời bạn ra khỏi phòng này." };
-    if (s.phase >= 0) return { ok: false, err: "Ván đã bắt đầu, không thể vào thêm người mới." };
+    if (s.phase >= 0) return { ok: false, err: "Phòng này đang chơi giữa ván nên không nhận thêm người. Chọn phòng đang chờ ở trang chủ, hoặc tạo phòng mới." };
     if (s.locked) return { ok: false, err: "Chủ phòng đã khóa phòng, không nhận thêm người." };
     if (this.roomCount() >= this.roomMax()) return { ok: false, err: "Phòng đã đầy (tối đa " + this.roomMax() + " người)." };
     s.players[pid] = { pid, name, charId: null, online: true, ready: false };
