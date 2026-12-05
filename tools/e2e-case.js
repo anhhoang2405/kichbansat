@@ -38,10 +38,36 @@ const ROOT = "http://127.0.0.1:" + (process.env.PORT || 8080) + "/index.html?sig
   await p1.waitForTimeout(600);
   await p1.screenshot({ path: SHOTS + VU + "-02-luc-soat.png" });
   const btn = await p1.$("[data-act=search]:not([disabled])"); if (!btn) throw new Error("không có chỗ nào bấm lục soát được");
-  await btn.click(); await p1.waitForTimeout(1200);
+  for (let k = 0; k < 5 && !(await p1.evaluate(() => window.__kbs.ui.view.myCards.length)); k++) {
+    await p1.click("[data-act=search]:not([disabled])", { timeout: 5000 }).catch(() => {}); await p1.waitForTimeout(1200);
+  }
   const got = await p1.evaluate(() => window.__kbs.ui.view.myCards.length);
   console.log("lục soát xong, đang giữ " + got + " thẻ");
   if (!got) throw new Error("lục soát không nhận được thẻ");
+  // E2E_FULL=1: chạy tiếp tới hết ván (Màn 2, hồ sơ cuối, bỏ phiếu, phục bàn)
+  if (process.env.E2E_FULL) {
+    const phases = await host.evaluate((id) => window.KBS_CASES[id].phases.map((p) => ({ key: p.key, act2: !!p.act2, vote: !!p.vote, final: !!p.final })), VU);
+    const idx = (f) => phases.findIndex(f);
+    const waitPhase = async (p, i) => p.waitForFunction((n) => window.__kbs.ui.view && window.__kbs.ui.view.phase >= n, i, { timeout: 600000 });
+    const a2 = idx((p) => p.act2);
+    if (a2 >= 0) {
+      await waitPhase(p1, a2); await p1.waitForTimeout(800);
+      const t = await p1.evaluate(() => document.body.innerText);
+      if (!/Màn 2/.test(t)) throw new Error("không thấy phần Màn 2 trong kịch bản");
+      await p1.screenshot({ path: SHOTS + VU + "-03-man-2.png" }); console.log("Màn 2 hiện đúng");
+    }
+    const vi = idx((p) => p.vote);
+    await waitPhase(host, vi);
+    const ans = await host.evaluate((id) => { const B = window.KBS_CASES[id].ballot; return { culprit: B.culprit.answer, time: B.time.answer, motive: B.motive.answer }; }, VU);
+    // nhịp thử rất nhanh nên giai đoạn phiếu chỉ vài giây: bỏ phiếu đúng cho cả bàn ngay trên máy chủ phòng
+    await host.evaluate((b) => { const e = window.__kbs.engine; e.seated().forEach((pid) => e.vote(pid, b)); }, ans);
+    await waitPhase(host, idx((p) => p.final));
+    await host.waitForFunction(() => window.__kbs.ui.view.results, null, { timeout: 30000 }); await host.waitForTimeout(800);
+    const caught = await host.evaluate(() => window.__kbs.ui.view.results.caught);
+    await host.screenshot({ path: SHOTS + VU + "-04-ket-qua.png", fullPage: true });
+    console.log("hết ván, " + (caught ? "hung thủ bị bắt" : "HUNG THỦ THOÁT"));
+    if (!caught) throw new Error("bỏ phiếu đúng mà hung thủ thoát");
+  }
   console.log(errs.length ? "LỖI TRANG:\n" + errs.join("\n") : "không có lỗi trang");
   await browser.close(); process.exit(errs.length ? 1 : 0);
 })().catch((e) => { console.error("HỎNG:", e.message); process.exit(1); });

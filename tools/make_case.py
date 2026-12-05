@@ -32,8 +32,9 @@ def check(c):
         for k in ["id", "name", "short", "role", "color", "story", "missionsText"]:
             if not ch.get(k): err("nhân vật %s thiếu %s" % (ch.get("id"), k))
         if not isinstance(ch.get("story"), list): err("nhân vật %s: story phải là danh sách đoạn văn" % ch.get("id"))
+        if "act2" in ch and not isinstance(ch["act2"], list): err("nhân vật %s: act2 phải là danh sách đoạn văn" % ch.get("id"))
     cards = {}
-    for pile in ["scene", "r1", "twist", "r2"]:
+    for pile in ["scene", "r1", "twist", "r2", "final"]:
         for cd in c["cards"].get(pile, []):
             if cd["id"] in cards: err("trùng mã thẻ " + cd["id"])
             cards[cd["id"]] = (pile, cd)

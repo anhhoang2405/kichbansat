@@ -22,9 +22,9 @@
   const CASE = window.KBS_CASES[pickCase];
   window.KBS_ACTIVE_CASE = CASE;
   const charOf = (id) => CASE.characters.find((c) => c.id === id);
-  const ALLCARDS = [].concat(CASE.cards.scene, CASE.cards.r1, CASE.cards.twist, CASE.cards.r2);
+  const ALLCARDS = [].concat(CASE.cards.scene, CASE.cards.r1, CASE.cards.twist, CASE.cards.r2, CASE.cards.final || []);
   const cardOf = (id) => ALLCARDS.find((c) => c.id === id);
-  const cardName = (id) => "Manh mối " + (ALLCARDS.findIndex((c) => c.id === id) + 1);
+  const cardName = (id) => CASE.cardIds ? "Thẻ " + id : "Manh mối " + (ALLCARDS.findIndex((c) => c.id === id) + 1);
   // các đoạn chữ trong kịch bản nhắc mã thẻ (V1-02, T-01…): đổi thành "Manh mối N" cho dễ nhớ
   (function renameCodes(o) {
     const re = /(?:[Tt]hẻ\s+)?\b((?:V1|V2|T)-\d{2})\b/g;
@@ -546,15 +546,22 @@
       const c = charOf(ui.watchChar), pl = v.players.find((p) => p.charId === c.id);
       return '<div class="actions" style="margin-bottom:14px">' + list.map((x) => '<button class="btn small ' + (x.id === c.id ? "gold" : "") + '" data-act="watchChar" data-id="' + x.id + '">' + esc(x.short) + "</button>").join("") + "</div>" +
         '<div class="script"><div class="head">' + avatar(c.id) + '<div><h2 style="margin:0">' + esc(c.name) + (c.culprit ? ' <span class="tag">Hung thủ</span>' : "") + '</h2><div class="muted">' + (pl ? "Người chơi: " + esc(pl.name) + " · " : "") + esc(c.age) + " tuổi · " + esc(c.role) + "</div></div></div>" +
-        c.story.map((p) => "<p>" + esc(p) + "</p>").join("") +
+        c.story.map((p) => "<p>" + esc(p) + "</p>").join("") + act2Html(c, v) +
         '<div class="missions"><b>Nhiệm vụ</b><ul>' + c.missionsText.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div></div>";
     }
     const c = charOf(me().charId);
     if (!c) return "<p class='muted'>Bạn đang xem với tư cách khán giả.</p>";
     if (ph.key === "intro") return "<h2>Kịch bản của bạn</h2><p class='muted'>Kịch bản riêng sẽ mở ở vòng sau. Bạn sẽ vào vai <b>" + esc(c.name) + "</b>.</p>";
     return '<div class="script"><div class="head">' + avatar(c.id) + '<div><h2 style="margin:0">' + esc(c.name) + '</h2><div class="muted">' + esc(c.age) + " tuổi · " + esc(c.role) + " · " + esc(c.look) + "</div></div></div>" +
-      c.story.map((p) => "<p>" + esc(p) + "</p>").join("") +
+      c.story.map((p) => "<p>" + esc(p) + "</p>").join("") + act2Html(c, v) +
       '<div class="missions"><b>Nhiệm vụ của tôi</b><ul>' + c.missionsText.map((m) => "<li>" + esc(m) + "</li>").join("") + "</ul></div></div>";
+  }
+
+  // Màn 2 của kịch bản riêng: chỉ hiện từ giai đoạn có act2: true trở đi
+  function act2Html(c, v) {
+    const at = CASE.phases.findIndex((p) => p.act2);
+    if (!c.act2 || at < 0 || v.phase < at) return "";
+    return '<div class="section-title">Màn 2 <span class="tag">mới</span></div>' + c.act2.map((p) => "<p>" + esc(p) + "</p>").join("");
   }
 
   function cardHtml(id, opts) {
@@ -619,7 +626,7 @@
       return '<div class="vote"><h2>Phiếu của từng người</h2>' + v.players.filter((p) => p.charId).map((p) => {
         const b = V[p.pid];
         return '<div class="epi"><div class="row" style="margin-bottom:6px">' + avatar(p.charId, true) + "<b style='font-family:var(--sans);font-size:14px'>" + esc(charOf(p.charId).name) + " (" + esc(p.name) + ")</b></div>" +
-          (b ? "Hung thủ: <b>" + esc((charOf(b.culprit) || {}).name || "?") + "</b><br>Thời gian: " + esc(opt("time", b.time)) + "<br>Động cơ: " + esc(opt("motive", b.motive)) : '<span class="dim">Chưa nộp phiếu</span>') + "</div>";
+          (b ? "Hung thủ: <b>" + esc((charOf(b.culprit) || {}).name || "?") + "</b><br>" + esc(B.time.short || "Thời gian") + ": " + esc(opt("time", b.time)) + "<br>" + esc(B.motive.short || "Động cơ") + ": " + esc(opt("motive", b.motive)) : '<span class="dim">Chưa nộp phiếu</span>') + "</div>";
       }).join("") + "</div>";
     }
     if (v.myVote) {

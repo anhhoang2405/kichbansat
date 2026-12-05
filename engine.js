@@ -41,9 +41,12 @@
   };
   // tên dễ nhớ cho thẻ: "Manh mối 1, 2, 3…" theo thứ tự trong kịch bản
   E.cardName = function (id) {
-    if (!this._cardNo) { this._cardNo = {}; [].concat(this.c.cards.scene, this.c.cards.r1, this.c.cards.twist, this.c.cards.r2).forEach((c, i) => (this._cardNo[c.id] = i + 1)); }
+    if (this.c.cardIds) return "Thẻ " + id; // vụ dùng mã thẻ riêng (A1, B2…) để lời giải nhắc tới được
+    if (!this._cardNo) { this._cardNo = {}; this.allCards().forEach((c, i) => (this._cardNo[c.id] = i + 1)); }
     return "Manh mối " + (this._cardNo[id] || id);
   };
+  // thẻ của mọi chồng; "final" (tùy chọn) là hồ sơ cuối, chỉ mở bằng giai đoạn reveal: "final"
+  E.allCards = function () { const k = this.c.cards; return [].concat(k.scene, k.r1, k.twist, k.r2, k.final || []); };
   E.emit = function (fx) { this.fx.push(fx); };
   E.takeFx = function () { const f = this.fx; this.fx = []; return f; };
 
@@ -155,10 +158,11 @@
   E.exitPhase = function () {
     const s = this.s, ph = this.phaseDef(); if (!ph) return;
     if (ph.revealStarsAtEnd) {
-      const stars = [].concat(this.c.cards.r1, this.c.cards.r2).filter((c) => c.star && !s.holders[c.id] && !s.public[c.id]);
+      const upTo = ph.search && ph.search.round === "r1" ? ["r1"] : ["r1", "r2"]; // cuối vòng 1 chỉ mở thẻ ★ của vòng 1
+      const stars = [].concat.apply([], upTo.map((r) => this.c.cards[r])).filter((c) => c.star && !s.holders[c.id] && !s.public[c.id]);
       stars.forEach((c) => {
         s.public[c.id] = { by: "gm", at: Date.now() };
-        Object.keys(s.piles.r2).forEach((loc) => { s.piles.r2[loc] = s.piles.r2[loc].filter((x) => x !== c.id); });
+        ["r1", "r2"].forEach((r) => Object.keys(s.piles[r] || {}).forEach((loc) => { s.piles[r][loc] = s.piles[r][loc].filter((x) => x !== c.id); }));
       });
       if (stars.length) this.log("Chưa ai tìm thấy, quản trò công khai: " + stars.map((c) => this.cardName(c.id) + " (" + c.title + ")").join(", ") + ".");
     }
@@ -280,8 +284,7 @@
     this.emit({ to: toPid, kind: "found", card: id, given: true });
   };
   E.findCard = function (id) {
-    const all = [].concat(this.c.cards.scene, this.c.cards.r1, this.c.cards.twist, this.c.cards.r2);
-    return all.find((c) => c.id === id);
+    return this.allCards().find((c) => c.id === id);
   };
 
   // ---------- Trò chuyện ----------
@@ -333,7 +336,7 @@
         const sc = c.scoring.innocent;
         items.push({ text: "Chỉ đúng hung thủ", pts: sc.culprit, ok: !!v && v.culprit === culpritId });
         items.push({ text: c.ballot.time.scoreText || "Đúng câu hỏi thời điểm", pts: sc.time, ok: !!v && v.time === c.ballot.time.answer });
-        items.push({ text: "Đúng động cơ", pts: sc.motive, ok: !!v && v.motive === c.ballot.motive.answer });
+        items.push({ text: c.ballot.motive.scoreText || "Đúng động cơ", pts: sc.motive, ok: !!v && v.motive === c.ballot.motive.answer });
       }
       (c.scoring.missions[ch.id] || []).forEach((m) => {
         let ok = false;

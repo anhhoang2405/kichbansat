@@ -72,3 +72,12 @@ Các khóa dùng được: `key, name, minutes, ambience, scene, narrate, help, 
 Loại nhiệm vụ: `cardHidden {card}` thẻ không bị công khai, `holdsCard {card}` cuối ván đang giữ thẻ, `notTopVoted {who}` người đó không bị nhiều phiếu nhất, `majority {q, value}` đa số chọn đáp án đó. Hung thủ nên có `notTopVoted` chính mình (5 điểm). Mỗi nhân vật phải có nhiệm vụ.
 
 `epilogue`: `[{ "who": "NV5", "say": "Phục bàn kể về người này..." }]`, người hung thủ để cuối.
+
+## Trường tùy chọn thêm (từ vụ trang-khuyet)
+
+- `cards.final`: chồng hồ sơ cuối, chỉ mở khi vào giai đoạn có `reveal: "final"`.
+- Nhân vật `act2`: danh sách đoạn văn "Màn 2", hiện trong kịch bản riêng từ giai đoạn có `act2: true` trở đi.
+- `cardIds: true`: thẻ hiện theo mã riêng ("Thẻ A1", "Thẻ B2") thay cho "Manh mối N", để lời giải nhắc mã được.
+- `ballot.time.short`, `ballot.motive.short`: chữ ngắn khi xem phiếu; `ballot.motive.scoreText`: dòng tính điểm câu 3 (mặc định "Đúng động cơ"). Câu 2, 3 có thể là câu hỏi bất kỳ (vd "Án mạng hay tai nạn?", "Trăng Khuyết là ai?").
+- `revealStarsAtEnd` ở vòng 1 chỉ mở thẻ ★ của vòng 1; ở vòng 2 mở thẻ ★ của cả hai vòng.
+- Thử cả ván trên trình duyệt: `E2E_FULL=1 VU=<mã> node tools/e2e-case.js`.
