@@ -54,7 +54,7 @@
     peer.on("error", (err) => {
       if (err.type === "unavailable-id") { // bản cũ của chính mình còn treo sau khi tải lại trang
         try { peer.destroy(); } catch (e) {}
-        if (attempt < 8) setTimeout(() => openPeer(attempt + 1), 3000);
+        if (attempt < 40) setTimeout(() => openPeer(attempt + 1), 3000); // dịch vụ có thể giữ mã cũ tới cả phút
         return;
       }
       if (err.type === "peer-unavailable") {

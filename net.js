@@ -137,7 +137,7 @@
   };
   Client.prototype.scheduleRetry = function (newPeer) {
     const self = this; if (this.closed || this.retryTimer) return;
-    const wait = Math.min(10000, 1500 * Math.pow(1.5, this.retry++));
+    const wait = Math.min(5000, 1500 * Math.pow(1.5, this.retry++));
     this.retryTimer = setTimeout(() => {
       self.retryTimer = null; if (self.closed) return;
       if (newPeer || self.peer.destroyed) { try { self.peer.destroy(); } catch (e) {} self.start(); }

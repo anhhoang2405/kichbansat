@@ -108,7 +108,7 @@
     store.sset("kbs-hostroom", code);
     engine.setOnline(PID, true);
     Object.keys(state.players).forEach((pid) => { state.players[pid].voice = false; if (pid !== PID) state.players[pid].online = false; });
-    Object.values(state.watchers || {}).forEach((w) => (w.online = false));
+    Object.values(state.watchers || {}).forEach((w) => { w.voice = false; if (w.pid !== PID) w.online = false; }); // chủ phòng đang xem vẫn là chính mình, không được coi là rớt
     enterRoom(code);
     setStatus("connecting");
     host = new KbsNet.Host(code, {
