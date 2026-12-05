@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <title>Quản lý phòng · Kịch Bản Sát</title>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap&subset=vietnamese" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=20261205d">
+<link rel="stylesheet" href="style.css?v=20261205e">
 <style>
   body { overflow-y: auto; }
   .qwrap { max-width: 1100px; margin: 0 auto; padding: 20px 14px 60px; position: relative; z-index: 2; }
@@ -50,6 +50,16 @@
       <div class="stat"><b id="sVoice">0</b>người đang bật mic</div>
     </div>
     <div class="panel" style="padding:12px 14px;margin-bottom:14px">
+      <b>➕ Tạo phòng mới</b>
+      <div class="ann" style="flex-wrap:wrap;align-items:center">
+        <input id="newName" class="input" maxlength="24" placeholder="Tên hiển thị của bạn" style="max-width:220px">
+        <label class="row" style="gap:6px;font-size:13px"><input type="checkbox" id="newWatch" checked> Tôi chỉ quản lý, không nhận vai</label>
+        <label class="row" style="gap:6px;font-size:13px"><input type="checkbox" id="newMissing"> Cho chơi thiếu người</label>
+        <button id="newBtn" class="btn small primary">Tạo phòng</button>
+      </div>
+      <p class="dim" style="font-size:12px;margin:6px 0 0">Phòng mở ở tab mới, tab đó chính là máy chủ phòng nên phải để mở suốt ván. Phòng tự hiện ở trang chủ cho người lẻ vào ghép, và hiện trong danh sách dưới đây.</p>
+    </div>
+    <div class="panel" style="padding:12px 14px;margin-bottom:14px">
       <b>📢 Thông báo cho tất cả các phòng</b>
       <div class="ann"><input id="annAll" class="input" maxlength="300" placeholder="Ví dụ: 10 phút nữa web bảo trì"><button id="annAllBtn" class="btn small gold">Gửi</button></div>
     </div>
@@ -60,8 +70,8 @@
 </div>
 <script src="vendor/peerjs.min.js"></script>
 <script>window.Peer || document.write('<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"><\/script>')</script>
-<script src="net.js?v=20261205d"></script>
-<script src="lobby.js?v=20261205d"></script>
-<script src="quanly.js?v=20261205d"></script>
+<script src="net.js?v=20261205e"></script>
+<script src="lobby.js?v=20261205e"></script>
+<script src="quanly.js?v=20261205e"></script>
 </body>
 </html>

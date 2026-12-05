@@ -119,6 +119,18 @@
       cmd(code, { t: "announce", text: t }); inp.value = ""; inp.blur(); log("Đã gửi thông báo tới phòng " + code + ".");
     }
   });
+  try { $("#newName").value = localStorage.getItem("kbs-admin-name") || ""; } catch (e) {}
+  $("#newBtn").onclick = () => {
+    const name = $("#newName").value.trim() || "Quản lý";
+    try { localStorage.setItem("kbs-admin-name", name); } catch (e) {}
+    const u = new URL("index.html", location.href);
+    u.searchParams.set("tao", "1"); u.searchParams.set("ten", name);
+    if ($("#newWatch").checked) u.searchParams.set("chixem", "1");
+    if ($("#newMissing").checked) u.searchParams.set("thieu", "1");
+    if (sig) { u.searchParams.set("signal", sig); u.searchParams.set("dev", "1"); }
+    window.open(u.toString(), "_blank");
+    log("Đã mở tab tạo phòng mới.");
+  };
   $("#annAllBtn").onclick = () => {
     const t = $("#annAll").value.trim(); if (!t) return;
     const live = Object.keys(rooms).filter((c) => !rooms[c].gone);

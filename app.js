@@ -1004,6 +1004,17 @@
   setRain("dark");
   // tải lại trang giữa ván: tự vào lại phòng
   (function autoRejoin() {
+    // trang quản lý bấm "Tạo phòng mới": tab này tự tạo phòng và làm máy chủ
+    if (Q.get("tao") && !Q.get("room")) {
+      const name = (Q.get("ten") || store.get("kbs-name", "") || "Quản lý").slice(0, 24), watchMe = Q.get("chixem") === "1", missing = Q.get("thieu") === "1";
+      const u = new URL(location.href); ["tao", "ten", "chixem", "thieu"].forEach((k) => u.searchParams.delete(k)); history.replaceState(null, "", u.toString());
+      store.set("kbs-name", name);
+      startHost(KbsNet.randomCode(), name);
+      if (watchMe) hostAction(PID, { t: "toWatch", pid: PID });
+      if (missing) hostAction(PID, { t: "allowMissing", on: true });
+      toast("Đã tạo phòng " + engine.s.code + ". Giữ tab này mở suốt ván: máy này là máy chủ phòng.");
+      return;
+    }
     const code = (Q.get("room") || (KbsNet.mode === "room" ? store.sget("kbs-hostroom") || store.sget("kbs-room") : "") || "").toUpperCase(); if (!code) return;
     const hs = store.get("kbs-host-" + code, null);
     if (hs && (store.sget("kbs-hostroom") === code || hs.hostPid === PID)) { resumeHost(code); return; }
