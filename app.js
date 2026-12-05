@@ -13,7 +13,7 @@
   const DEV = Q.has("dev");
   // chế độ người xem: link có ?xem=<mã bí mật>. Máy chủ phòng băm mã rồi so với dòng dưới, đúng mới cho vào.
   const WATCH = Q.get("xem") || "";
-  const WATCH_HASH = "8e5ea29e9d5a8f8dec438ffb0a0d3ddb3febb58aabb4471453fa271cd7deed68";
+  const WATCH_HASH = "2dc8f04c134cf788ebcaa72f4ed36a5c5e3556e35ccc48ec0f95559276339c07";
   const sha256 = async (t) => { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(t))); return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join(""); };
   const CASE = window.KBS_CASES["hoa-su"];
   const charOf = (id) => CASE.characters.find((c) => c.id === id);

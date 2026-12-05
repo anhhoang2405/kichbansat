@@ -1,6 +1,6 @@
 // Trang quản lý tổng: mọi máy chủ phòng tự gọi về đây, báo tình hình và nhận lệnh (sau khi kiểm tra mã quản lý).
 (function () {
-  const HASH = "8e5ea29e9d5a8f8dec438ffb0a0d3ddb3febb58aabb4471453fa271cd7deed68";
+  const HASH = "2dc8f04c134cf788ebcaa72f4ed36a5c5e3556e35ccc48ec0f95559276339c07";
   const $ = (s) => document.querySelector(s);
   const esc = (t) => String(t == null ? "" : t).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const sha256 = async (t) => { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(t))); return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join(""); };
