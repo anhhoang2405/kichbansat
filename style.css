@@ -375,3 +375,11 @@ body.watching #chatform, body.watching #micBtn, body.watching #voicebar { displa
 .lobby-room .grow { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; }
 .lobby-room .grow b { font-size: 15px; letter-spacing: 1px; }
 .lobby-room.busy { opacity: .7; }
+/* ủng hộ tác giả */
+.donate { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,.7); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.donate[hidden] { display: none; }
+.donate-box { position: relative; max-width: 360px; width: 100%; padding: 18px; text-align: center; max-height: 92vh; overflow: auto; }
+.donate-x { position: absolute; top: 8px; right: 8px; }
+.donate-qr { width: 100%; max-width: 260px; border-radius: 12px; background: #fff; display: block; margin: 0 auto 10px; }
+.donate-acc { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; font-size: 14px; }
+.donate-acc b { font-size: 22px; letter-spacing: 1px; }

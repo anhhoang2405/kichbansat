@@ -596,7 +596,7 @@
     s += '<div class="section-title">Chuỗi suy luận</div><ol class="chain">' + CASE.solution.chain.map((c) => "<li><b>" + esc(c[0]) + ".</b> " + esc(c[1]) + "</li>").join("") + "</ol>";
     s += '<div class="section-title">Toàn bộ thẻ manh mối</div><div class="cards">' + ALLCARDS.map((c) => cardHtml(c.id, { gm: true, by: R.holders[c.id] ? "Cuối game ở chỗ " + labelPid(R.holders[c.id]) : "" })).join("") + "</div>";
     s += '<div class="section-title">Cùng bàn lại</div><ul>' + CASE.solution.debrief.map((q) => "<li>" + esc(q) + "</li>").join("") + "</ul>";
-    if (isHostMe()) s += '<div class="actions" style="margin-top:18px"><button class="btn" data-act="newGame">Chơi ván mới</button></div>';
+    s += '<div class="actions" style="margin-top:18px">' + (isHostMe() ? '<button class="btn" data-act="newGame">Chơi ván mới</button>' : "") + '<button class="btn gold" data-act="donate">☕ Ủng hộ tác giả</button></div>';
     return s;
   }
 
@@ -1061,6 +1061,14 @@
       : '<p class="dim" style="font-size:13px;margin:8px 0 0">Chưa có phòng nào đang mở. Tạo phòng mới để người khác vào ghép cùng nhé.</p>';
     const el = $("#lobbyRooms"); if (el._html !== html) { el._html = html; el.innerHTML = html; }
   }
+  // nút ủng hộ tác giả
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-act=donate],[data-act=donateClose],[data-act=copyAcc],#donate"); if (!b) return;
+    const a = b.dataset.act;
+    if (a === "donate") $("#donate").hidden = false;
+    else if (a === "copyAcc") copyText("1027554055", "Đã chép số tài khoản Vietcombank 1027554055.");
+    else if (a === "donateClose" || (b.id === "donate" && e.target === b)) $("#donate").hidden = true;
+  });
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-lobby]"); if (!b) return;
     $("#codeIn").value = b.dataset.lobby;
