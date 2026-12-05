@@ -15,7 +15,12 @@
   const WATCH = Q.get("xem") || "";
   const WATCH_HASH = "2dc8f04c134cf788ebcaa72f4ed36a5c5e3556e35ccc48ec0f95559276339c07";
   const sha256 = async (t) => { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(t))); return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join(""); };
-  const CASE = window.KBS_CASES["hoa-su"];
+  // nhiều vụ án: danh sách ở cases/list.js. Vụ đang chọn lấy từ ?vu=<mã>, rồi lựa chọn lần trước, rồi vụ đầu danh sách.
+  const CASE_IDS = (window.KBS_CASE_LIST || Object.keys(window.KBS_CASES)).filter((id) => window.KBS_CASES[id]);
+  const pickCase = [Q.get("vu"), store.get("kbs-case", null)].find((id) => id && window.KBS_CASES[id]) || CASE_IDS[0];
+  store.set("kbs-case", pickCase);
+  const CASE = window.KBS_CASES[pickCase];
+  window.KBS_ACTIVE_CASE = CASE;
   const charOf = (id) => CASE.characters.find((c) => c.id === id);
   const ALLCARDS = [].concat(CASE.cards.scene, CASE.cards.r1, CASE.cards.twist, CASE.cards.r2);
   const cardOf = (id) => ALLCARDS.find((c) => c.id === id);
@@ -56,6 +61,13 @@
 
   // ================= TRANG CHỦ =================
   function renderHome() {
+    if (CASE.hero) $("#heroTitle").innerHTML = esc(CASE.hero).replace(/\n/g, "<br>");
+    const pk = $("#casePicker");
+    if (pk) {
+      pk.hidden = CASE_IDS.length < 2;
+      pk.innerHTML = CASE_IDS.length < 2 ? "" : '<b>Chọn vụ án</b><div class="case-pick">' + CASE_IDS.map((id) => { const c = window.KBS_CASES[id];
+        return '<button class="btn small ' + (id === CASE.id ? "gold" : "ghost") + '" data-case="' + esc(id) + '">' + esc(c.title) + ' <span class="dim">· ' + c.players + " người</span></button>"; }).join("") + "</div>";
+    }
     $("#caseCard").innerHTML = (img("cover") ? '<div class="case-cover" style="background-image:url(' + img("cover") + ')"></div>' : "") +
       '<span class="tag">Vụ án mẫu</span><h2 style="margin-top:10px;font-size:28px">' + esc(CASE.title) + "</h2>" +
       '<p class="muted">' + esc(CASE.tagline) + "</p>" +
@@ -87,7 +99,7 @@
 
   $("#testSound").onclick = () => {
     unlock(); KbsAudio.play("thunder"); flash();
-    setTimeout(() => KbsAudio.speak("Chào mừng đến biệt thự Hoa Sứ. Đêm nay... sẽ có người phải chết.", { audio: "welcome", mood: "whisper" }), 900);
+    setTimeout(() => KbsAudio.speak(CASE.welcome || ("Chào mừng đến với " + CASE.title + ". Đêm nay... sẽ có người phải chết."), { audio: "welcome", mood: "whisper" }), 900);
     setTimeout(updateVoiceNote, 300);
   };
   $("#createBtn").onclick = () => {
@@ -310,6 +322,10 @@
 
   function onMessage(msg) {
     if (!msg) return;
+    if (msg.t === "view" && msg.view && msg.view.caseId && msg.view.caseId !== CASE.id && window.KBS_CASES[msg.view.caseId]) {
+      store.set("kbs-case", msg.view.caseId);
+      const u = new URL(location.href); u.searchParams.set("vu", msg.view.caseId); u.searchParams.set("room", msg.view.code); location.replace(u.toString()); return;
+    }
     if (msg.t === "view") { ui.view = msg.view; ui.receivedAt = Date.now(); render(); }
     else if (msg.t === "fx") handleFx(msg.fx);
     else if (msg.t === "adopt" && client && msg.pid) { PID = client.pid = String(msg.pid); savePid(); toast("Đã nhận lại vai cũ của bạn, đang vào lại…"); try { client.conn.close(); } catch (e) {} }
@@ -361,6 +377,7 @@
   function enterRoom(code) {
     $("#home").hidden = true; $("#room").hidden = false;
     $("#caseTitleSmall").textContent = CASE.title;
+    $("#caseBrand").textContent = CASE.brand || CASE.title.split(" ").slice(-2).join(" ");
     $("#codePill").textContent = code;
     if (KbsNet.mode !== "room") { const url = new URL(location.href); url.searchParams.set("room", code); history.replaceState(null, "", url.toString()); }
     else store.set("kbs-lastroom", code);
@@ -569,7 +586,7 @@
   }
 
   // vị trí các phòng tầng 2 là manh mối: chỉ hiện đầy đủ khi thẻ đó đã công khai hoặc mình đang giữ
-  const mapDetail = (v) => !!(v && (v.publicCards.some((p) => p.id === "V2-12") || v.myCards.includes("V2-12")));
+  const mapDetail = (v) => { const id = CASE.mapDetailCard; return !!(id && v && (v.publicCards.some((p) => p.id === id) || v.myCards.includes(id))); };
   function searchHtml(v) {
     const S = v.search; if (!S) return "<p class='muted'>Vòng này không lục soát.</p>";
     let s = "<h2>Lục soát</h2><p class='muted'>Bạn còn <b style='color:var(--gold)'>" + S.left + "/" + S.per + "</b> lượt. Mỗi lượt rút thẻ trên cùng ở địa điểm bạn chọn. Thẻ rút được chỉ mình bạn thấy cho tới khi bạn công khai.</p>";
@@ -641,7 +658,7 @@
 
   function storyHtml(v, ph) {
     let s = (img("cover") ? '<img class="story-img" src="' + img("cover") + '" alt="">' : "") + "<h2>" + esc(CASE.title) + "</h2>" + CASE.intro.map((p, i) => (i === 1 && img("dinner") ? '<img class="story-img" src="' + img("dinner") + '" alt="">' : i === 3 && img("study") ? '<img class="story-img" src="' + img("study") + '" alt="">' : "") + '<p style="font-family:var(--serif);font-size:16px;line-height:1.75">' + esc(p) + "</p>").join("");
-    s += '<h3 style="margin-top:20px">Sơ đồ biệt thự</h3>' + KbsMap.html({ detail2: mapDetail(v) });
+    s += '<h3 style="margin-top:20px">' + esc(CASE.mapTitle || "Sơ đồ hiện trường") + "</h3>" + KbsMap.html({ detail2: mapDetail(v) });
     s += '<h3 style="margin-top:20px">Các nhân vật</h3><div class="char-grid">' + CASE.characters.map((c) => {
       const p = v.players.find((x) => x.charId === c.id);
       return '<div class="char"><div class="row">' + avatar(c.id) + "<h3>" + esc(c.name) + '</h3></div><div class="role">' + esc(c.age) + " tuổi · " + esc(c.role) + '</div><div class="look">Tối nay mặc: ' + esc(c.look) + "</div>" + (p ? '<div class="dim" style="font-size:13px">Người chơi: ' + esc(p.name) + "</div>" : "") + "</div>";
@@ -1086,7 +1103,7 @@
     const v = ui.view, r = { kind: engine ? "host" : client ? (WATCH ? "watch" : "play") : "home", admin: !!(v && v.admin) };
     if (engine) {
       const st = engine.s, ph = engine.phaseDef();
-      r.room = { code: st.code, title: CASE.title, phase: st.phase, phaseName: ph ? ph.name : "Phòng chờ", seated: st.order.length, need: CASE.players, locked: !!st.locked, final: !!(ph && ph.final),
+      r.room = { code: st.code, caseId: CASE.id, title: CASE.title, phase: st.phase, phaseName: ph ? ph.name : "Phòng chờ", seated: st.order.length, need: CASE.players, locked: !!st.locked, final: !!(ph && ph.final),
         online: st.order.filter((x) => st.players[x].online).length + (engine.isWatcher(st.hostPid) ? 1 : 0) };
     }
     const j = JSON.stringify(r); if (j === lobbyLast) return; lobbyLast = j;
@@ -1112,6 +1129,11 @@
     if (a === "donate") $("#donate").hidden = false;
     else if (a === "copyAcc") copyText("1027554055", "Đã chép số tài khoản Vietcombank 1027554055.");
     else if (a === "donateClose" || (b.id === "donate" && e.target === b)) $("#donate").hidden = true;
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-case]"); if (!b || b.dataset.case === CASE.id) return;
+    store.set("kbs-case", b.dataset.case);
+    const u = new URL(location.href); u.searchParams.set("vu", b.dataset.case); location.href = u.toString();
   });
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-lobby]"); if (!b) return;

@@ -2,7 +2,7 @@
 // Mã Azure chỉ dùng trong trình duyệt của bạn, không gửi đi đâu khác và không lưu lên web.
 (function () {
   const $ = (s) => document.querySelector(s);
-  const CASE = window.KBS_CASES["hoa-su"];
+  const CASE = window.KBS_CASES[new URLSearchParams(location.search).get("vu") || (window.KBS_CASE_LIST || ["hoa-su"])[0]];
   const MALE = "vi-VN-NamMinhNeural", FEMALE = "vi-VN-HoaiMyNeural";
   // tâm trạng câu -> tốc độ, cao độ, âm lượng, nghỉ giữa các câu
   const MOOD = {

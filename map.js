@@ -1,4 +1,4 @@
-// Sơ đồ biệt thự Hoa Sứ (vẽ bằng SVG, chữ tiếng Việt rõ ràng). Phòng có `loc` trùng tên địa điểm lục soát thì bấm được.
+// Sơ đồ: vụ Hoa Sứ vẽ tay riêng (CASE.map = "hoa-su"), vụ khác vẽ lưới tự động. Vẽ bằng SVG, chữ tiếng Việt rõ ràng). Phòng có `loc` trùng tên địa điểm lục soát thì bấm được.
 (function () {
   const F1 = [
     { name: "Phòng cô Diệp", loc: "Phòng Diệp", x: 40, y: 40, w: 150, h: 140 },
@@ -86,8 +86,32 @@
     s += '<text x="130" y="26" class="flr">TẦNG 2</text>';
     return s + "</svg>";
   }
+  // ---- sơ đồ chung cho vụ án khác: lưới ô phòng theo từng tầng/khu ----
+  // CASE.map = { floors: [ { name: "Tầng 1", rooms: [ { name: "Phòng khách", loc: "Phòng khách" }, "Bếp", ... ] } ] }
+  // không khai báo thì tự lấy mọi địa điểm lục soát làm một khu.
+  function genericFloors(C) {
+    if (C.map && C.map.floors) return C.map.floors;
+    const seen = []; ["r1", "r2"].forEach((r) => ((C.locations || {})[r] || []).forEach((l) => { if (!seen.includes(l)) seen.push(l); }));
+    return [{ name: "Hiện trường", rooms: seen }];
+  }
+  function genericFloor(f, opts) {
+    const rooms = f.rooms.map((r) => (typeof r === "string" ? { name: r, loc: r } : Object.assign({ loc: r.name }, r)));
+    const cols = Math.min(4, Math.max(2, Math.ceil(Math.sqrt(rooms.length)))), W = 170, H = 110, P = 20;
+    const rows = Math.ceil(rooms.length / cols), vw = P * 2 + cols * W, vh = 40 + rows * H + P;
+    let s = '<svg viewBox="0 0 ' + vw + " " + vh + '" class="map" role="img" aria-label="' + esc(f.name) + '">';
+    rooms.forEach((r, i) => {
+      s += room(Object.assign({}, r, { x: P + (i % cols) * W, y: 40 + Math.floor(i / cols) * H, w: W, h: H, small: false, extra: "" }), opts);
+    });
+    s += '<text x="' + P + '" y="26" class="flr">' + esc(String(f.name).toUpperCase()) + "</text>";
+    return s + "</svg>";
+  }
   function html(opts) {
     opts = opts || {};
+    const C = window.KBS_ACTIVE_CASE;
+    if (C && C.map !== "hoa-su") {
+      return '<div class="maps">' + genericFloors(C).map((f) => '<div class="map-wrap">' + genericFloor(f, opts) + "</div>").join("") + "</div>" +
+        '<div class="map-legend"><span><i class="sw room-sw"></i>Phòng</span>' + (opts.state ? '<span><i class="sw open-sw"></i>Bấm để lục soát</span><span><i class="sw empty-sw"></i>Đã lục sạch</span>' : "") + "</div>";
+    }
     return '<div class="maps"><div class="map-wrap">' + floor1(opts) + '</div><div class="map-wrap">' + floor2(opts) + "</div></div>" +
       '<div class="map-legend"><span><i class="sw room-sw"></i>Phòng</span>' + (opts.state ? '<span><i class="sw open-sw"></i>Bấm để lục soát</span><span><i class="sw empty-sw"></i>Đã lục sạch</span>' : "") + '<span class="dim">Chi tiết tầng 2 sẽ rõ hơn khi tìm được manh mối</span></div>';
   }

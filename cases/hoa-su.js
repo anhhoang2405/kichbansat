@@ -1,9 +1,15 @@
-// Sinh tự động bởi tools/build_case.py — vụ án mẫu
+// Sinh tự động bởi tools/make_case.py từ tools/vu-an/hoa-su.json — sửa file JSON rồi chạy lại.
 window.KBS_CASES = window.KBS_CASES || {};
 window.KBS_CASES["hoa-su"] = {
  "id": "hoa-su",
  "title": "Đêm cuối ở biệt thự Hoa Sứ",
+ "brand": "Hoa Sứ",
  "tagline": "Đà Lạt, đêm Giáng sinh 1996. Mất điện, đứt dây điện thoại, đèo bị cây đổ chắn. Một xác chết trong thư phòng.",
+ "hero": "Ai đã giết\nông chủ đồn điền?",
+ "welcome": "Chào mừng đến biệt thự Hoa Sứ. Đêm nay... sẽ có người phải chết.",
+ "map": "hoa-su",
+ "mapTitle": "Sơ đồ biệt thự",
+ "mapDetailCard": "V2-12",
  "players": 5,
  "minutes": 150,
  "difficulty": "Trung bình",
@@ -790,7 +796,8 @@ window.KBS_CASES["hoa-su"] = {
      "text": "Sau 22:50"
     }
    ],
-   "answer": "before"
+   "answer": "before",
+   "scoreText": "Đúng thời điểm (trước 22:50)"
   },
   "motive": {
    "label": "Động cơ của hung thủ là gì?",

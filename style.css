@@ -383,3 +383,5 @@ body.watching #chatform, body.watching #micBtn, body.watching #voicebar { displa
 .donate-qr { width: 100%; max-width: 260px; border-radius: 12px; background: #fff; display: block; margin: 0 auto 10px; }
 .donate-acc { display: flex; flex-direction: column; gap: 2px; margin-bottom: 10px; font-size: 14px; }
 .donate-acc b { font-size: 22px; letter-spacing: 1px; }
+.case-picker{margin-bottom:14px}
+.case-pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}

@@ -332,7 +332,7 @@
       if (!ch.culprit) {
         const sc = c.scoring.innocent;
         items.push({ text: "Chỉ đúng hung thủ", pts: sc.culprit, ok: !!v && v.culprit === culpritId });
-        items.push({ text: "Đúng thời điểm (trước 22:50)", pts: sc.time, ok: !!v && v.time === c.ballot.time.answer });
+        items.push({ text: c.ballot.time.scoreText || "Đúng câu hỏi thời điểm", pts: sc.time, ok: !!v && v.time === c.ballot.time.answer });
         items.push({ text: "Đúng động cơ", pts: sc.motive, ok: !!v && v.motive === c.ballot.motive.answer });
       }
       (c.scoring.missions[ch.id] || []).forEach((m) => {
