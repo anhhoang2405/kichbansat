@@ -852,15 +852,17 @@
   let voiceSentAt = 0;
   function renderVoice(v) {
     const box = $("#voicebar"), top = $("#micBtn");
-    if (!KbsVoice.supported() || (v.watch && !isBoss())) { if (box) box.hidden = true; if (top) top.hidden = true; return; }
+    const listenOnly = !!v.watch && !isBoss(); // người xem: chỉ nghe, không có mic
+    if (!KbsVoice.supported() || (listenOnly && v.me && v.me.secret)) { if (box) box.hidden = true; if (top) top.hidden = true; return; }
     if (!KbsVoice.on) KbsVoice.join(v.code, PID);
-    const inVoice = v.players.filter((p) => p.voice && p.online).concat((v.watchers || []).filter((w) => (w.host || w.admin) && w.voice && w.online));
+    const inVoice = v.players.filter((p) => p.voice && p.online).concat((v.watchers || []).filter((w) => w.voice && w.online));
     KbsVoice.setPeers(inVoice.map((p) => p.pid));
-    const mine = playerByPid(PID) || hostWatcher(PID);
+    const mine = playerByPid(PID) || ((v.watchers || []).find((w) => w.pid === PID));
     if (mine && (!mine.voice || !!mine.muted !== KbsVoice.muted) && Date.now() - voiceSentAt > 2000) voiceReport();
     const others = inVoice.filter((p) => p.pid !== PID).length, n = KbsVoice.connectedCount();
     const talking = inVoice.filter((p) => !p.muted && p.pid !== PID).length;
-    if (top) {
+    if (top && listenOnly) top.hidden = true;
+    else if (top) {
       top.hidden = false;
       top.textContent = KbsVoice.muted ? "🎙✕" : "🎙";
       top.classList.toggle("live", !KbsVoice.muted);
@@ -868,7 +870,7 @@
     }
     if (!box) return;
     box.hidden = false;
-    const html = '<button class="btn small ' + (KbsVoice.muted ? "" : "live") + '" data-act="voiceMute" title="Phím tắt: M">' + (KbsVoice.muted ? "🔇 Mic đang tắt" : "🎙 Mic đang bật") + "</button>" +
+    const html = (listenOnly ? '<span class="dim" style="font-size:13px">👁 Bạn đang xem: nghe được cả bàn, không có mic.</span>' : '<button class="btn small ' + (KbsVoice.muted ? "" : "live") + '" data-act="voiceMute" title="Phím tắt: M">' + (KbsVoice.muted ? "🔇 Mic đang tắt" : "🎙 Mic đang bật") + "</button>") +
       '<button class="btn small ghost" data-act="voiceDeaf" title="Tắt/bật tiếng người khác">' + (KbsVoice.deaf ? "🔈 Đang tắt loa" : "🔊 Loa") + "</button>" +
       '<span class="vt">' + (others ? "Đang nghe " + n + "/" + others + " người" + (n < others ? ", đang nối…" : "") + (talking ? " · " + talking + " người bật mic" : "") : "Chờ người khác vào phòng…") + "</span>";
     if (box.dataset.sig !== html) { box.innerHTML = html; box.dataset.sig = html; }
@@ -883,6 +885,7 @@
   document.addEventListener("click", () => KbsVoice.resume(), true);
   document.addEventListener("keydown", (e) => {
     if (e.key !== "m" && e.key !== "M") return;
+    if (ui.view && ui.view.watch && !isBoss()) return;
     if (!KbsVoice.on || e.ctrlKey || e.metaKey || e.altKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement && document.activeElement.tagName)) return;
     KbsVoice.toggleMic();
   });
@@ -1059,7 +1062,7 @@
       : r.phase < 0 ? (r.seated >= r.need ? "🟡 Đủ người, sắp bắt đầu" : "🔒 Phòng đã khóa")
       : r.final ? "⚪ Vừa chơi xong" : "🔴 Đang chơi · " + esc(r.phaseName || "") + " · " + r.online + " người";
     const html = rooms.length ? rooms.map((r) => '<div class="lobby-room' + (r.open ? "" : " busy") + '"><div class="grow"><b>' + esc(r.code) + "</b> · " + esc(r.title) + '<br><span class="dim">' + state(r) + "</span></div>" +
-        (r.open ? '<button class="btn small gold" data-lobby="' + esc(r.code) + '">Vào</button>' : '<button class="btn small ghost" disabled>' + (r.phase >= 0 && !r.final ? "Đang chơi" : "Không vào được") + "</button>") + "</div>").join("")
+        (r.open ? '<button class="btn small gold" data-lobby="' + esc(r.code) + '">Vào</button>' : r.phase >= 0 && !r.final && !r.locked ? '<button class="btn small" data-lobby="' + esc(r.code) + '" title="Ván đang chơi: vào xem, không nhận vai">👁 Vào xem</button>' : '<button class="btn small ghost" disabled>' + (r.phase >= 0 && !r.final ? "Đang chơi" : "Không vào được") + "</button>") + "</div>").join("")
       : '<p class="dim" style="font-size:13px;margin:8px 0 0">Chưa có phòng nào đang mở. Tạo phòng mới để người khác vào ghép cùng nhé.</p>';
     const el = $("#lobbyRooms"); if (el._html !== html) { el._html = html; el.innerHTML = html; }
   }

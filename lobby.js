@@ -72,7 +72,7 @@
     const s = {
       online: people.length,
       playing: Object.values(rooms).reduce((n, r) => n + (r.phase >= 0 && !r.final ? r.online : 0), 0),
-      rooms: Object.values(rooms).map((r) => ({ code: r.code, title: r.title, phase: r.phase, phaseName: r.phaseName, seated: r.seated, need: r.need, online: r.online, open: r.phase < 0 && !r.locked && r.seated < r.need, final: !!r.final })),
+      rooms: Object.values(rooms).map((r) => ({ code: r.code, title: r.title, phase: r.phase, phaseName: r.phaseName, seated: r.seated, need: r.need, online: r.online, locked: !!r.locked, open: r.phase < 0 && !r.locked && r.seated < r.need, final: !!r.final })),
     };
     Object.values(L.members).forEach((m) => { try { m.c.open && m.c.send({ t: "sum", s }); } catch (e) {} });
     if (L.onUpdate) L.onUpdate(s);

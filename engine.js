@@ -54,9 +54,13 @@
     if (s.banned && s.banned[pid]) return { ok: false, err: "Bạn đã bị mời ra khỏi phòng này." };
     if (s.players[pid]) { s.players[pid].online = true; s.players[pid].voice = false; s.players[pid].name = name; return { ok: true }; }
     if (s.banned && s.banned[pid]) return { ok: false, err: "Chủ phòng đã mời bạn ra khỏi phòng này." };
-    if (s.phase >= 0) return { ok: false, err: "Phòng này đang chơi giữa ván nên không nhận thêm người. Chọn phòng đang chờ ở trang chủ, hoặc tạo phòng mới." };
     if (s.locked) return { ok: false, err: "Chủ phòng đã khóa phòng, không nhận thêm người." };
     if (this.roomCount() >= this.roomMax()) return { ok: false, err: "Phòng đã đầy (tối đa " + this.roomMax() + " người)." };
+    if (s.phase >= 0) { // đến muộn: vào xem ván đang chơi
+      (s.watchers = s.watchers || {})[pid] = { pid, name, online: true, secret: false, late: true };
+      this.log(name + " đến muộn, vào xem ván đang chơi.");
+      return { ok: true, watch: true };
+    }
     s.players[pid] = { pid, name, charId: null, online: true, ready: false };
     s.order.push(pid);
     this.log(name + " đã vào phòng.");
@@ -95,7 +99,7 @@
   E.roomCount = function () { return this.s.order.length + Object.values(this.s.watchers || {}).filter((w) => !w.secret).length; };
   E.setOnline = function (pid, on) { if (this.isWatcher(pid)) { this.s.watchers[pid].online = on; return; } const p = this.s.players[pid]; if (p) { p.online = on; if (!on) p.voice = false; } };
   // gọi thoại: chỉ ghi ai đang ở trong kênh thoại, âm thanh đi thẳng giữa các máy
-  E.setVoice = function (pid, on, muted) { const p = this.s.players[pid] || (this.watcherTalks(pid) ? this.s.watchers[pid] : null); if (p) { p.voice = !!on; p.muted = !!muted; } };
+  E.setVoice = function (pid, on, muted) { const p = this.s.players[pid] || (this.isWatcher(pid) ? this.s.watchers[pid] : null); if (p) { p.voice = !!on; p.muted = !!muted || !(this.s.players[pid] || this.watcherTalks(pid)); } };
 
   E.pick = function (pid, charId) {
     const s = this.s; if (s.phase >= 0) return;
@@ -376,7 +380,7 @@
       results: final ? s.results : null,
       canStart: s.phase < 0 ? this.canStart() : null,
       allowMissing: s.allowMissing, locked: !!s.locked,
-      watchers: Object.values(s.watchers || {}).filter((w) => !w.secret || asWatcher === w.pid || (w.voice && w.online) || this.isAdmin(asWatcher)).map((w) => ({ pid: w.pid, name: w.secret ? "Quản lý" : w.name, online: w.online, host: w.pid === s.hostPid, admin: !!w.secret, voice: !!w.voice && (w.pid === s.hostPid || !!w.secret), muted: !!w.muted })),
+      watchers: Object.values(s.watchers || {}).filter((w) => !w.secret || asWatcher === w.pid || (w.voice && w.online) || this.isAdmin(asWatcher)).map((w) => ({ pid: w.pid, name: w.secret ? "Quản lý" : w.name, online: w.online, host: w.pid === s.hostPid, admin: !!w.secret, voice: !!w.voice, muted: !!w.muted || !(w.pid === s.hostPid || !!w.secret) })),
     };
   };
 
