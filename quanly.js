@@ -114,7 +114,7 @@
     else if (a === "add") cmd(code, { t: "add" });
     else if (a === "next") { if (confirm("Chuyển phòng " + code + " sang vòng tiếp theo?")) cmd(code, { t: "next" }); }
     else if (a === "lock") cmd(code, { t: "lock", on: !r.info.locked });
-    else if (a === "close") { if (confirm("Đóng hẳn phòng " + code + "? Mọi người trong phòng sẽ bị đưa về trang chủ, ván đang chơi mất luôn.")) { cmd(code, { t: "close" }); log("Đang đóng phòng " + code + "…"); } }
+    else if (a === "close") { if (confirm("Đóng hẳn phòng " + code + "? Mọi người trong phòng sẽ bị đưa về trang chủ, ván đang chơi mất luôn.")) closeRoom(code); }
     else if (a === "muteP") cmd(code, { t: "muteP", pid: b.dataset.p });
     else if (a === "kick") { if (confirm("Mời " + b.dataset.n + " ra khỏi phòng " + code + "? Máy đó sẽ không vào lại được phòng này.")) cmd(code, { t: "kick", pid: b.dataset.p }); }
     else if (a === "announce") {
@@ -134,12 +134,23 @@
     window.open(u.toString(), "_blank");
     log("Đã mở tab tạo phòng mới.");
   };
+  // đóng phòng. Máy chủ phòng chạy bản cũ (chưa biết lệnh đóng): mời hết người ra và khóa phòng
+  function closeRoom(code) {
+    const r = rooms[code]; if (!r) return;
+    cmd(code, { t: "close" });
+    if ((r.info.ver || 1) < 2) {
+      cmd(code, { t: "lock", on: true });
+      r.info.players.filter((p) => !p.host).forEach((p) => cmd(code, { t: "kick", pid: p.pid }));
+      cmd(code, { t: "announce", text: "Quản lý đã đóng phòng này. Chủ phòng vui lòng tắt trang hoặc tải lại trang." });
+      log("Phòng " + code + " chạy bản cũ: đã mời hết người chơi ra và khóa phòng. Phòng biến mất khi chủ phòng tắt trang.");
+    } else log("Đang đóng phòng " + code + "…");
+  }
   // dọn phòng bỏ hoang: phòng chờ chỉ còn 0-1 người trực tuyến
   const idle = () => Object.values(rooms).filter((r) => !r.gone && r.info.phase < 0 && r.info.players.filter((p) => p.online).length + r.info.watchers.filter((w) => w.online && !w.admin && !w.host).length <= 1);
   $("#cleanBtn").onclick = () => {
     const list = idle(); if (!list.length) { alert("Không có phòng chờ nào bỏ hoang."); return; }
     if (!confirm("Đóng " + list.length + " phòng chờ chỉ có 1 người (" + list.map((r) => r.info.code).join(", ") + ")?")) return;
-    list.forEach((r) => cmd(r.info.code, { t: "close" })); log("Đang đóng " + list.length + " phòng bỏ hoang.");
+    list.forEach((r) => closeRoom(r.info.code)); log("Đang đóng " + list.length + " phòng bỏ hoang.");
   };
   $("#annAllBtn").onclick = () => {
     const t = $("#annAll").value.trim(); if (!t) return;

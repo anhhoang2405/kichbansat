@@ -221,7 +221,7 @@
         c.on("data", (m) => {
           if (!m || typeof m !== "object") return;
           if (m.t === "auth") { sha256(String(m.key || "")).then((h) => { if (h === WATCH_HASH && boss.conn === c) { boss.authed = true; bossReport(true); } }); return; }
-          if (!boss.authed || boss.conn !== c || m.t !== "cmd") return;
+          if (!boss.authed || boss.conn !== c || m.t !== "cmd" || !engine) return;
           const cmd = Object.assign({}, m.cmd || {}, { admin: true });
           if (cmd.t === "close") { closeRoomByAdmin(); return; }
           if (["pause", "add", "next", "kick", "muteP", "announce", "lock"].includes(cmd.t)) hostAction(engine.s.hostPid, cmd);
@@ -251,7 +251,7 @@
     if (!force && Date.now() - boss.sentAt < 2000) { clearTimeout(boss.later); boss.later = setTimeout(() => bossReport(true), 2100); return; }
     const s = engine.s, ph = engine.phaseDef();
     const info = {
-      code: s.code, title: CASE.title, phase: s.phase, phaseName: ph ? ph.name : "Phòng chờ", total: CASE.phases.length,
+      ver: 2, code: s.code, title: CASE.title, phase: s.phase, phaseName: ph ? ph.name : "Phòng chờ", total: CASE.phases.length,
       remaining: engine.remaining(), paused: !!s.paused, locked: !!s.locked, final: !!(ph && ph.final),
       players: s.order.map((pid) => { const p = s.players[pid], ch = p.charId && CASE.characters.find((x) => x.id === p.charId); return { pid, name: p.name, char: ch ? ch.name : "", online: !!p.online, voice: !!p.voice, muted: !!p.muted, host: pid === s.hostPid }; }),
       watchers: Object.values(s.watchers || {}).map((w) => ({ pid: w.pid, name: w.name, online: !!w.online, admin: !!w.secret, host: w.pid === s.hostPid })),
