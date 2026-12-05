@@ -1049,10 +1049,16 @@
     KbsLobby.update(r);
   }
   function renderLobby(sum) {
-    const open = sum.rooms.filter((r) => r.open);
     $("#lobbyStats").textContent = "🟢 " + sum.online + " người đang truy cập · 🎭 " + sum.playing + " người đang chơi · " + sum.rooms.filter((r) => r.phase >= 0 && !r.final).length + " ván đang diễn ra";
-    const html = open.length ? open.map((r) => '<div class="lobby-room"><div class="grow"><b>' + esc(r.code) + "</b> · " + esc(r.title) + '<br><span class="dim">' + r.seated + "/" + r.need + " người · còn thiếu " + (r.need - r.seated) + '</span></div><button class="btn small gold" data-lobby="' + esc(r.code) + '">Vào</button></div>').join("")
-      : '<p class="dim" style="font-size:13px;margin:8px 0 0">Chưa thấy phòng nào thiếu người. Tạo phòng mới để người khác vào ghép cùng nhé.</p>';
+    // mọi phòng đang mở: phòng còn chỗ lên đầu và bấm vào được, phòng đang chơi/đầy/khóa chỉ hiện trạng thái
+    const rank = (r) => (r.open ? 0 : r.phase < 0 ? 1 : r.final ? 3 : 2);
+    const rooms = sum.rooms.slice().sort((a, b) => rank(a) - rank(b) || (b.seated - a.seated));
+    const state = (r) => r.open ? "🟢 Đang chờ · " + r.seated + "/" + r.need + " người · thiếu " + (r.need - r.seated)
+      : r.phase < 0 ? (r.seated >= r.need ? "🟡 Đủ người, sắp bắt đầu" : "🔒 Phòng đã khóa")
+      : r.final ? "⚪ Vừa chơi xong" : "🔴 Đang chơi · " + esc(r.phaseName || "") + " · " + r.online + " người";
+    const html = rooms.length ? rooms.map((r) => '<div class="lobby-room' + (r.open ? "" : " busy") + '"><div class="grow"><b>' + esc(r.code) + "</b> · " + esc(r.title) + '<br><span class="dim">' + state(r) + "</span></div>" +
+        (r.open ? '<button class="btn small gold" data-lobby="' + esc(r.code) + '">Vào</button>' : '<button class="btn small ghost" disabled>' + (r.phase >= 0 && !r.final ? "Đang chơi" : "Không vào được") + "</button>") + "</div>").join("")
+      : '<p class="dim" style="font-size:13px;margin:8px 0 0">Chưa có phòng nào đang mở. Tạo phòng mới để người khác vào ghép cùng nhé.</p>';
     const el = $("#lobbyRooms"); if (el._html !== html) { el._html = html; el.innerHTML = html; }
   }
   document.addEventListener("click", (e) => {

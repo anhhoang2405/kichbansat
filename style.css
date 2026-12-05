@@ -374,3 +374,4 @@ body.watching #chatform, body.watching #micBtn, body.watching #voicebar { displa
 .lobby-room { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(0,0,0,.3); border: 1px solid rgba(255,255,255,.07); }
 .lobby-room .grow { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; }
 .lobby-room .grow b { font-size: 15px; letter-spacing: 1px; }
+.lobby-room.busy { opacity: .7; }

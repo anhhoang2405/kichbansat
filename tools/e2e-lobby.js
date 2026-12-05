@@ -20,7 +20,7 @@ const ok = (n, v) => console.log((v ? "OK  " : "FAIL") + " " + n);
   ok("bấm Vào là vào được phòng", (await v1.evaluate(() => window.__kbs.ui.view && window.__kbs.ui.view.code)) === code);
   // khóa phòng thì biến khỏi danh sách
   await host.click("[data-act=lock]"); await v2.waitForTimeout(8000);
-  ok("phòng khóa không còn hiện", !(await v2.textContent("#lobbyRooms")).includes(code));
+  ok("phòng khóa hiện là đã khóa, không có nút Vào", (await v2.textContent("#lobbyRooms")).includes("đã khóa") && !(await v2.$(`[data-lobby="${code}"]`)));
   // máy giữ sổ tắt trang: sảnh vẫn chạy
   await v2.close(); await host.waitForTimeout(22000);
   const st2 = await host.textContent("#lobbyStats"); console.log("  ", st2);
