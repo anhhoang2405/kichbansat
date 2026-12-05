@@ -133,7 +133,7 @@
         // ván đã chạy mà máy lạ vào với đúng tên một người đang rớt mạng (vd. mở link bằng trình duyệt khác): trả lại ghế cũ
         if (engine.s.phase >= 0 && !engine.s.players[pid] && !engine.isWatcher(pid)) {
           const norm = (x) => String(x || "").trim().toLowerCase();
-          const old = engine.s.order.find((q) => q !== engine.s.hostPid && engine.s.players[q] && norm(engine.s.players[q].name) === norm(pname));
+          const old = engine.s.order.find((q) => q !== engine.s.hostPid && engine.s.players[q] && norm(engine.s.players[q].name) === norm(pname) && !(engine.s.banned || {})[q]);
           if (old && (!engine.s.players[old].online || host.idle(old) > 12000)) { try { conn.send({ t: "adopt", pid: old }); } catch (e) {} return; }
           if (old) { host.reject(conn, "Tên này đang có người dùng trong ván. Nếu đó là bạn trên máy khác, hãy tắt trang ở máy cũ rồi vào lại sau 15 giây."); return; }
         }
@@ -148,6 +148,7 @@
     });
     clearInterval(hostTimer);
     hostTimer = setInterval(() => { if (engine.tick()) hostSync(); }, 1000);
+    startBossLink();
     window.addEventListener("beforeunload", (e) => { if (engine && engine.s.phase >= 0 && !(engine.phaseDef() || {}).final) { e.preventDefault(); e.returnValue = ""; } });
   }
   function resumeHost(code) {
@@ -157,8 +158,8 @@
   }
 
   function hostAction(pid, msg) {
-    const isHost = pid === engine.s.hostPid;
-    if (engine.isWatcher(pid) && !(isHost && ["start", "allowMissing", "lock", "shuffle", "pause", "add", "next", "kick", "toWatch", "toPlay", "done", "chat", "voice"].includes(msg.t))) return; // người xem chỉ xem; riêng chủ phòng vẫn điều khiển ván
+    const isHost = engine.isBoss(pid); // chủ phòng hoặc quản lý
+    if (engine.isWatcher(pid) && !(isHost && ["start", "allowMissing", "lock", "shuffle", "pause", "add", "next", "kick", "muteP", "announce", "toWatch", "toPlay", "done", "chat", "voice"].includes(msg.t))) return; // người xem chỉ xem; riêng chủ phòng vẫn điều khiển ván
     switch (msg.t) {
       case "toWatch": if (isHost) engine.makeWatcher(msg.pid); break;
       case "toPlay": if (isHost) { const r = engine.makePlayer(msg.pid); if (r.err) engine.emit({ to: pid, kind: "toast", text: r.err }); } break;
@@ -178,9 +179,12 @@
       case "pause": if (isHost) engine.pause(!!msg.on); break;
       case "add": if (isHost) engine.addTime(5); break;
       case "next": if (isHost) engine.next(); break;
-      case "kick": if (isHost && msg.pid !== pid && engine.s.phase < 0 && engine.s.players[msg.pid]) {
+      case "muteP": if (isHost && engine.s.players[msg.pid]) { engine.s.players[msg.pid].muted = true; engine.emit({ to: msg.pid, kind: "forceMute" }); } break;
+      case "announce": if (isHost && msg.text) { const t = String(msg.text).slice(0, 300); engine.log("📢 Quản lý: " + t, { kind: "phase" }); engine.emit({ kind: "toast", text: "📢 " + t }); engine.emit({ kind: "sfx", name: "message" }); } break;
+      case "kick": if (isHost && msg.pid !== pid && msg.pid !== engine.s.hostPid && engine.s.players[msg.pid] && (engine.s.phase < 0 || engine.isAdmin(pid) || pid === engine.s.hostPid && msg.admin)) {
         const nm = engine.s.players[msg.pid].name;
-        delete engine.s.players[msg.pid]; engine.s.order = engine.s.order.filter((x) => x !== msg.pid);
+        if (engine.s.phase < 0) { delete engine.s.players[msg.pid]; engine.s.order = engine.s.order.filter((x) => x !== msg.pid); }
+        else engine.setOnline(msg.pid, false); // giữa ván: giữ ghế (vai, thẻ) nhưng không cho máy đó vào lại
         (engine.s.banned = engine.s.banned || {})[msg.pid] = 1; // không cho vào lại bằng máy đó
         host.reject(host.conns ? host.conns[msg.pid] || { pid: msg.pid } : { pid: msg.pid }, "Chủ phòng đã mời bạn ra khỏi phòng này.");
         engine.log(nm + " đã bị mời ra khỏi phòng.");
@@ -201,6 +205,45 @@
     pids.forEach((p) => deliver(p, { t: "view", view: engine.viewFor(p) }));
     store.set("kbs-host-" + engine.s.code, engine.s);
     store.set("kbs-host-last", { code: engine.s.code, at: Date.now() });
+    bossReport();
+  }
+  // ---------- Báo phòng về trang quản lý tổng (nếu quản lý đang mở trang đó) ----------
+  // Máy chủ phòng tự gọi tới trang quản lý; chỉ làm theo lệnh sau khi trang đó đưa đúng mã quản lý.
+  let boss = { conn: null, authed: false, timer: null, sentAt: 0, last: "" };
+  function startBossLink() {
+    if (KbsNet.mode !== "p2p" || boss.timer) return;
+    const tryLink = () => {
+      if (!host || !host.peer || !host.peer.open || host.peer.disconnected) return;
+      if (boss.conn && boss.conn.open) return;
+      try {
+        const c = host.peer.connect(KbsNet.ADMIN_ID, { reliable: true, serialization: "json" });
+        boss.conn = c; boss.authed = false; boss.last = "";
+        c.on("data", (m) => {
+          if (!m || typeof m !== "object") return;
+          if (m.t === "auth") { sha256(String(m.key || "")).then((h) => { if (h === WATCH_HASH && boss.conn === c) { boss.authed = true; bossReport(true); } }); return; }
+          if (!boss.authed || boss.conn !== c || m.t !== "cmd") return;
+          const cmd = Object.assign({}, m.cmd || {}, { admin: true });
+          if (["pause", "add", "next", "kick", "muteP", "announce", "lock"].includes(cmd.t)) hostAction(engine.s.hostPid, cmd);
+        });
+        c.on("close", () => { if (boss.conn === c) boss.conn = null; });
+        c.on("error", () => {});
+      } catch (e) {}
+    };
+    boss.timer = setInterval(tryLink, 15000); setTimeout(tryLink, 2000);
+  }
+  function bossReport(force) {
+    const c = boss.conn; if (!engine || !c || !c.open || !boss.authed) return;
+    if (!force && Date.now() - boss.sentAt < 2000) { clearTimeout(boss.later); boss.later = setTimeout(() => bossReport(true), 2100); return; }
+    const s = engine.s, ph = engine.phaseDef();
+    const info = {
+      code: s.code, title: CASE.title, phase: s.phase, phaseName: ph ? ph.name : "Phòng chờ", total: CASE.phases.length,
+      remaining: engine.remaining(), paused: !!s.paused, locked: !!s.locked, final: !!(ph && ph.final),
+      players: s.order.map((pid) => { const p = s.players[pid], ch = p.charId && CASE.characters.find((x) => x.id === p.charId); return { pid, name: p.name, char: ch ? ch.name : "", online: !!p.online, voice: !!p.voice, muted: !!p.muted, host: pid === s.hostPid }; }),
+      watchers: Object.values(s.watchers || {}).map((w) => ({ pid: w.pid, name: w.name, online: !!w.online, admin: !!w.secret, host: w.pid === s.hostPid })),
+    };
+    const j = JSON.stringify(info); if (!force && j === boss.last) return;
+    boss.last = j; boss.sentAt = Date.now();
+    try { c.send({ t: "room", info }); } catch (e) {}
   }
   function deliver(pid, msg) {
     if (pid === PID) onMessage(msg); else host && host.send(pid, msg);
@@ -240,6 +283,7 @@
     else if (f.kind === "say") { if (f.sfx) KbsAudio.play(f.sfx); subtitle(f.text); KbsAudio.speak(f.text, f).then(() => subtitle(null)); }
     else if (f.kind === "sfx") KbsAudio.play(f.name);
     else if (f.kind === "toast") toast(f.text);
+    else if (f.kind === "forceMute") { if (!KbsVoice.muted) KbsVoice.setMic(false); toast("Quản lý đã tắt mic của bạn. Bấm 🎙 để bật lại khi cần."); }
     else if (f.kind === "found") { KbsAudio.play("paper"); ui.newCards.add(f.card); showFound(f.card, f.given); }
   }
 
@@ -297,23 +341,24 @@
     if (pic) return '<span class="avatar pic" style="background-image:url(' + pic + ");border-color:" + c.color + (small ? ";width:28px;height:28px" : "") + '"></span>';
     return '<span class="avatar" style="background:' + (c ? c.color : "#555") + (small ? ";width:28px;height:28px;font-size:12px" : "") + '">' + esc(ini) + "</span>";
   }
-  const isHostMe = () => ui.view && ui.view.hostPid === PID;
+  const isHostMe = () => ui.view && ui.view.hostPid === PID; // máy này là máy chủ phòng
+  const isBoss = () => ui.view && (ui.view.hostPid === PID || !!ui.view.admin); // chủ phòng hoặc quản lý: được điều khiển ván
   const me = () => (ui.view && ui.view.me) || {};
   const playerByPid = (pid) => ui.view.players.find((p) => p.pid === pid);
   const watching = () => !!(ui.view && ui.view.watch);
-  const hostWatcher = (pid) => ((ui.view && ui.view.watchers) || []).find((w) => w.pid === pid && w.host);
-  const labelPid = (pid) => { const p = playerByPid(pid); if (!p) { const w = hostWatcher(pid); return w ? w.name + " (chủ phòng)" : "?"; } const c = charOf(p.charId); return c ? c.short : p.name; };
+  const hostWatcher = (pid) => ((ui.view && ui.view.watchers) || []).find((w) => w.pid === pid && (w.host || w.admin));
+  const labelPid = (pid) => { const p = playerByPid(pid); if (!p) { const w = hostWatcher(pid); return w ? (w.admin ? "Quản lý" : w.name + " (chủ phòng)") : "Quản lý"; } const c = charOf(p.charId); return c ? c.short : p.name; };
 
   function render() {
     const v = ui.view; if (!v) return;
-    document.body.classList.toggle("watching", !!v.watch && !isHostMe()); // chủ phòng đang xem vẫn chat, nói, nghe được
+    document.body.classList.toggle("watching", !!v.watch && !isBoss()); // chủ phòng đang xem vẫn chat, nói, nghe được
     const ph = v.phase >= 0 ? CASE.phases[v.phase] : null;
     if (v.code && $("#codePill").textContent !== v.code) $("#codePill").textContent = v.code;
     // tiêu đề vòng
     $("#phaseName").textContent = ph ? ph.name : "Phòng chờ";
     $("#phaseScene").textContent = ph ? ph.scene : "Chọn nhân vật, chờ đủ người";
     $("#steps").innerHTML = CASE.phases.map((p, i) => '<i class="' + (i < v.phase ? "done" : i === v.phase ? "cur" : "") + '" title="' + esc(p.name) + '"></i>').join("");
-    $("#hostCtl").hidden = !(isHostMe() && v.phase >= 0 && !(ph && ph.final));
+    $("#hostCtl").hidden = !(isBoss() && v.phase >= 0 && !(ph && ph.final));
     $("#pauseBtn").textContent = v.paused ? "▶" : "⏸";
 
     // đổi vòng: chuyển tab phù hợp
@@ -405,7 +450,7 @@
 
   function lobbyHtml(v) {
     if (v.watch) {
-      return (isHostMe() ? hostPanel(v) : "") + "<h2>👁 Bạn đang xem phòng " + esc(v.code) + "</h2><p class='muted'>Bạn không nhận vai và không tính vào số người chơi. " + (v.me.secret ? "Người chơi không thấy bạn trong danh sách." : isHostMe() ? "Bạn vẫn là chủ phòng: bắt đầu ván, chuyển vòng, tạm dừng như bình thường." : "Chủ phòng đã chuyển bạn thành người xem.") + " Khi ván bắt đầu, bạn sẽ đọc được kịch bản của mọi vai, thấy mọi thẻ ai đang giữ, mọi tin nhắn riêng và phiếu bầu của từng người.</p>" +
+      return (isBoss() ? hostPanel(v) : "") + "<h2>👁 Bạn đang xem phòng " + esc(v.code) + "</h2><p class='muted'>Bạn không nhận vai và không tính vào số người chơi. " + (v.me.secret ? "Bạn là quản lý: có toàn quyền như chủ phòng (qua vòng, tạm dừng, mời ra, tắt mic người chơi). Người chơi không thấy bạn trong danh sách, trừ lúc bạn bật mic." : isHostMe() ? "Bạn vẫn là chủ phòng: bắt đầu ván, chuyển vòng, tạm dừng như bình thường." : "Chủ phòng đã chuyển bạn thành người xem.") + " Khi ván bắt đầu, bạn sẽ đọc được kịch bản của mọi vai, thấy mọi thẻ ai đang giữ, mọi tin nhắn riêng và phiếu bầu của từng người.</p>" +
         '<div class="char-grid">' + CASE.characters.map((c) => { const h = v.players.find((p) => p.charId === c.id); return '<div class="char"><div class="row">' + avatar(c.id) + "<h3>" + esc(c.name) + '</h3></div><div class="role">' + esc(c.role) + '</div><div class="dim" style="font-size:13px">' + (h ? "Người chơi: " + esc(h.name) : "Chưa ai chọn") + "</div></div>"; }).join("") + "</div>";
     }
     const mine = me().charId;
@@ -418,7 +463,7 @@
         (holder ? '<div class="dim" style="font-size:13px">' + (isMine ? "Bạn đã chọn" : "Đã có " + esc(holder.name)) + "</div>" : "") +
         '<div class="actions">' + (isMine ? '<button class="btn small" data-act="pick" data-id="">Bỏ chọn</button>' : !holder ? '<button class="btn small gold" data-act="pick" data-id="' + c.id + '">Chọn vai này</button>' : "") + "</div></div>";
     }).join("") + "</div>";
-    if (isHostMe()) s += hostPanel(v);
+    if (isBoss()) s += hostPanel(v);
     else s += '<p class="muted" style="margin-top:18px">Chờ chủ phòng bắt đầu ván chơi…</p>';
     s += '<h3 style="margin-top:22px">Luật chơi</h3><ul class="muted">' + CASE.rules.map((r) => "<li>" + esc(r) + "</li>").join("") + "</ul>";
     return s;
@@ -426,13 +471,13 @@
 
   function hostPanel(v) {
     const chk = v.canStart || { ok: false };
-      return '<div class="panel" style="padding:16px;margin-top:18px;background:rgba(0,0,0,.25)"><h3>Bạn là chủ phòng</h3>' +
+      return '<div class="panel" style="padding:16px;margin-top:18px;background:rgba(0,0,0,.25)"><h3>' + (v.admin ? "Bạn là quản lý" : "Bạn là chủ phòng") + '</h3>' +
         '<div class="actions"><button class="btn small" data-act="shuffle">Chia vai ngẫu nhiên</button>' +
         '<label class="row" style="gap:6px;font-size:13px">Nhịp chơi <select id="paceSel" class="input" style="width:auto;padding:5px">' +
         '<option value="1">Chuẩn (~150 phút)</option><option value="0.6">Nhanh (~90 phút)</option><option value="0.4">Rất nhanh (~60 phút)</option>' + (DEV ? '<option value="0.03">Thử máy (~5 phút)</option>' : "") + "</select></label>" +
         '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="allowMissing" ' + (v.allowMissing ? "checked" : "") + "> Cho phép chơi thiếu người (thử nghiệm)</label>" +
         '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="lock" ' + (v.locked ? "checked" : "") + "> 🔒 Khóa phòng (đủ người rồi thì khóa, người lạ có mã cũng không vào được)</label></div>" +
-        '<div class="actions"><button class="btn small" data-act="' + (v.watch ? "toPlay" : "toWatch") + '" data-pid="' + PID + '">' + (v.watch ? "🎭 Tôi vào chơi" : "👁 Tôi chỉ xem, không nhận vai") + '</button></div><p class="dim" style="font-size:12px">Ở danh sách người chơi: bấm 👁 để chuyển ai đó thành người xem (không nhận vai, thấy được mọi thứ), bấm ✕ để mời ra khỏi phòng.</p>' +
+        (v.admin ? "" : '<div class="actions"><button class="btn small" data-act="' + (v.watch ? "toPlay" : "toWatch") + '" data-pid="' + PID + '">' + (v.watch ? "🎭 Tôi vào chơi" : "👁 Tôi chỉ xem, không nhận vai") + '</button></div><p class="dim" style="font-size:12px">Ở danh sách người chơi: bấm 👁 để chuyển ai đó thành người xem (không nhận vai, thấy được mọi thứ), bấm ✕ để mời ra khỏi phòng.</p>') +
         '<div class="actions" style="margin-top:12px"><button class="btn primary" data-act="start" ' + (chk.ok ? "" : "disabled") + ">Bắt đầu ván chơi</button><span class='muted' style='font-size:13px'>" + esc(chk.ok ? "Mọi thứ đã sẵn sàng." : chk.why || "") + "</span></div>" +
         '<p class="dim" style="font-size:12px;margin-bottom:0">Máy của bạn là quản trò: đừng đóng tab trong lúc chơi. Nếu lỡ tải lại trang, bấm "Tiếp tục làm chủ phòng" ở trang chủ.</p></div>';
   }
@@ -568,7 +613,7 @@
 
   function renderPlayers(v) {
     const spk = v.spotlight ? v.spotlight.pid : null;
-    const plEl = $("#players"), plHtml = '' + (v.watch ? '<div class="watch-pill">👁 Bạn đang xem' + (v.me.secret ? ". Người chơi không thấy bạn." : isHostMe() ? " và vẫn điều khiển ván." : " theo phân công của chủ phòng.") + "</div>" : "") + '<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Người chơi</b><span class="dim" style="font-size:12px">' + v.players.filter((p) => p.online).length + " trực tuyến</span></div>" +
+    const plEl = $("#players"), plHtml = '' + (v.watch ? '<div class="watch-pill">👁 Bạn đang xem' + (v.me.secret ? " với quyền quản lý." : isHostMe() ? " và vẫn điều khiển ván." : " theo phân công của chủ phòng.") + "</div>" : "") + '<div class="row" style="justify-content:space-between;margin-bottom:6px"><b>Người chơi</b><span class="dim" style="font-size:12px">' + v.players.filter((p) => p.online).length + " trực tuyến</span></div>" +
       v.players.map((p) => {
         const c = charOf(p.charId);
         const ph = v.phase >= 0 ? CASE.phases[v.phase] : null;
@@ -580,10 +625,12 @@
         if (p.voice && p.online && !p.muted) st.push('<span class="vic" title="Đang bật mic">🎙</span>');
         return '<div class="pl ' + (p.online ? "" : "off ") + (spk === p.pid ? "speaking" : "") + '" data-pid="' + esc(p.pid) + '">' + (c ? avatar(c.id) : '<span class="avatar" style="background:#444">?</span>') +
           '<div class="nm">' + (c ? esc(c.name) : "<i class=dim>chưa chọn vai</i>") + "<small>" + esc(p.name) + (p.pid === PID ? " (bạn)" : "") + "</small></div><div class='st'>" + st.join(" ") +
-          (isHostMe() && v.phase < 0 && p.pid !== PID ? ' <button class="btn small ghost" data-act="toWatch" data-pid="' + p.pid + '" title="Chuyển thành người xem">👁</button><button class="btn small ghost" data-act="kick" data-pid="' + p.pid + '" title="Mời ra">✕</button>' : "") + "</div></div>";
+          (isBoss() && v.phase < 0 && p.pid !== PID ? ' <button class="btn small ghost" data-act="toWatch" data-pid="' + p.pid + '" title="Chuyển thành người xem">👁</button>' : "") +
+          (isBoss() && v.admin && p.voice && p.online && !p.muted ? ' <button class="btn small ghost" data-act="muteP" data-pid="' + p.pid + '" title="Tắt mic người này">🔇</button>' : "") +
+          (isBoss() && p.pid !== PID && !p.host && (v.phase < 0 || v.admin) ? ' <button class="btn small ghost" data-act="kick" data-pid="' + p.pid + '" title="Mời ra khỏi phòng">✕</button>' : "") + "</div></div>";
       }).join("") +
-      ((v.watchers || []).length ? '<div class="row" style="margin:10px 0 4px"><b>Người xem</b></div>' + v.watchers.map((w) => '<div class="pl ' + (w.online ? "" : "off") + '" data-pid="' + esc(w.pid) + '"><span class="avatar" style="background:#333">👁</span><div class="nm">' + esc(w.name) + (w.pid === PID ? " (bạn)" : "") + "<small>" + (w.host ? "chủ phòng · " : "") + (w.online ? "đang xem" : "mất kết nối") + "</small></div><div class='st'>" + (w.host ? "👑 " : "") + (w.voice && w.online && !w.muted ? '<span class="vic" title="Đang bật mic">🎙</span> ' : "") +
-        (isHostMe() && v.phase < 0 ? '<button class="btn small ghost" data-act="toPlay" data-pid="' + w.pid + '" title="Cho vào chơi">↩ Cho chơi</button>' : "") + "</div></div>").join("") : "");
+      ((v.watchers || []).length ? '<div class="row" style="margin:10px 0 4px"><b>Người xem</b></div>' + v.watchers.map((w) => '<div class="pl ' + (w.online ? "" : "off") + '" data-pid="' + esc(w.pid) + '"><span class="avatar" style="background:#333">👁</span><div class="nm">' + esc(w.name) + (w.pid === PID ? " (bạn)" : "") + "<small>" + (w.host ? "chủ phòng · " : w.admin ? "quản lý · " : "") + (w.online ? "đang xem" : "mất kết nối") + "</small></div><div class='st'>" + (w.host || w.admin ? "👑 " : "") + (w.voice && w.online && !w.muted ? '<span class="vic" title="Đang bật mic">🎙</span> ' : "") +
+        (isBoss() && v.phase < 0 && !w.admin ? '<button class="btn small ghost" data-act="toPlay" data-pid="' + w.pid + '" title="Cho vào chơi">↩ Cho chơi</button>' : "") + "</div></div>").join("") : "");
     if (plEl._html !== plHtml) { plEl._html = plHtml; plEl.innerHTML = plHtml; }
     // danh sách người nhận tin nhắn riêng
     const sel = $("#chatTo"), cur = sel.value;
@@ -618,7 +665,7 @@
     const p = playerByPid(v.spotlight.pid), c = p && charOf(p.charId);
     const mine = v.spotlight.pid === PID;
     el.innerHTML = (c ? avatar(c.id) : "") + '<div class="grow"><div class="dim" style="font-size:12px">' + esc(v.spotlight.label) + " · người " + (v.spotlight.idx + 1) + "/" + v.spotlight.total + '</div><div class="who">' + (mine ? "Đến lượt bạn nói" : "Đang nói: " + esc(c ? c.name : "?")) + '</div></div><div class="t" id="spotT"></div>' +
-      (mine || isHostMe() ? '<button class="btn small gold" data-act="done">' + (mine ? "Tôi nói xong" : "Chuyển người") + "</button>" : "");
+      (mine || isBoss() ? '<button class="btn small gold" data-act="done">' + (mine ? "Tôi nói xong" : "Chuyển người") + "</button>" : "");
   }
 
   // đồng hồ cục bộ
@@ -805,9 +852,9 @@
   let voiceSentAt = 0;
   function renderVoice(v) {
     const box = $("#voicebar"), top = $("#micBtn");
-    if (!KbsVoice.supported() || (v.watch && !isHostMe())) { if (box) box.hidden = true; if (top) top.hidden = true; return; }
+    if (!KbsVoice.supported() || (v.watch && !isBoss())) { if (box) box.hidden = true; if (top) top.hidden = true; return; }
     if (!KbsVoice.on) KbsVoice.join(v.code, PID);
-    const inVoice = v.players.filter((p) => p.voice && p.online).concat((v.watchers || []).filter((w) => w.host && w.voice && w.online));
+    const inVoice = v.players.filter((p) => p.voice && p.online).concat((v.watchers || []).filter((w) => (w.host || w.admin) && w.voice && w.online));
     KbsVoice.setPeers(inVoice.map((p) => p.pid));
     const mine = playerByPid(PID) || hostWatcher(PID);
     if (mine && (!mine.voice || !!mine.muted !== KbsVoice.muted) && Date.now() - voiceSentAt > 2000) voiceReport();
@@ -978,5 +1025,32 @@
   addEventListener("pageshow", onBack);
   addEventListener("online", onBack);
   addEventListener("pointerdown", keepAwake);
+  // ---------- Sảnh chung: số người truy cập, người đang chơi, phòng còn chỗ ----------
+  let lobbyLast = "";
+  function lobbyReport() {
+    const v = ui.view, r = { kind: engine ? "host" : client ? (WATCH ? "watch" : "play") : "home", admin: !!(v && v.admin) };
+    if (engine) {
+      const st = engine.s, ph = engine.phaseDef();
+      r.room = { code: st.code, title: CASE.title, phase: st.phase, phaseName: ph ? ph.name : "Phòng chờ", seated: st.order.length, need: CASE.players, locked: !!st.locked, final: !!(ph && ph.final),
+        online: st.order.filter((x) => st.players[x].online).length + (engine.isWatcher(st.hostPid) ? 1 : 0) };
+    }
+    const j = JSON.stringify(r); if (j === lobbyLast) return; lobbyLast = j;
+    KbsLobby.update(r);
+  }
+  function renderLobby(sum) {
+    const open = sum.rooms.filter((r) => r.open);
+    $("#lobbyStats").textContent = "🟢 " + sum.online + " người đang truy cập · 🎭 " + sum.playing + " người đang chơi · " + sum.rooms.filter((r) => r.phase >= 0 && !r.final).length + " ván đang diễn ra";
+    const html = open.length ? open.map((r) => '<div class="lobby-room"><div class="grow"><b>' + esc(r.code) + "</b> · " + esc(r.title) + '<br><span class="dim">' + r.seated + "/" + r.need + " người · còn thiếu " + (r.need - r.seated) + '</span></div><button class="btn small gold" data-lobby="' + esc(r.code) + '">Vào</button></div>').join("")
+      : '<p class="dim" style="font-size:13px;margin:8px 0 0">Chưa thấy phòng nào thiếu người. Tạo phòng mới để người khác vào ghép cùng nhé.</p>';
+    const el = $("#lobbyRooms"); if (el._html !== html) { el._html = html; el.innerHTML = html; }
+  }
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-lobby]"); if (!b) return;
+    $("#codeIn").value = b.dataset.lobby;
+    if (!$("#nameIn").value.trim()) { $("#homeErr").textContent = "Nhập tên của bạn rồi bấm Vào phòng."; $("#nameIn").focus(); return; }
+    $("#joinBtn").click();
+  });
+  lobbyReport(); KbsLobby.start(PID, renderLobby);
+  setInterval(lobbyReport, 3000);
   window.__kbs = { ui, get engine() { return engine; }, get host() { return host; }, get client() { return client; } }; // để thử nghiệm
 })();

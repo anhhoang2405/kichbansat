@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Quản lý phòng · Kịch Bản Sát</title>
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap&subset=vietnamese" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=20261205c">
+<style>
+  body { overflow-y: auto; }
+  .qwrap { max-width: 1100px; margin: 0 auto; padding: 20px 14px 60px; position: relative; z-index: 2; }
+  .stats { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0; }
+  .stat { background: rgba(0,0,0,.35); border: 1px solid rgba(255,255,255,.08); border-radius: 12px; padding: 10px 16px; min-width: 120px; }
+  .stat b { font-size: 26px; display: block; }
+  .rooms { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+  .room { padding: 14px; }
+  .room.gone { opacity: .45; }
+  .room h3 { margin: 0; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .prow { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.06); font-size: 14px; }
+  .prow .nm { flex: 1; min-width: 0; }
+  .prow small { display: block; opacity: .6; }
+  .prow.off { opacity: .5; }
+  .ann { display: flex; gap: 6px; margin-top: 8px; }
+  .ann input { flex: 1; }
+  .empty { padding: 30px; text-align: center; }
+  #log { font-size: 12px; opacity: .6; margin-top: 18px; max-height: 120px; overflow: auto; }
+</style>
+</head>
+<body>
+<div id="vignette"></div>
+<div class="qwrap">
+  <h1 style="font-family:'Playfair Display',serif;margin:0">🗝 Quản lý phòng chơi</h1>
+  <div id="login" class="panel" style="padding:18px;margin-top:16px;max-width:460px">
+    <p class="muted" style="margin-top:0">Nhập mã quản lý để xem và điều khiển mọi phòng đang mở.</p>
+    <input id="keyIn" class="input" type="password" placeholder="Mã quản lý" autocomplete="current-password">
+    <div class="actions" style="margin-top:10px"><button id="loginBtn" class="btn primary">Vào trang quản lý</button></div>
+    <p id="loginErr" style="color:#e88"></p>
+  </div>
+  <div id="main" hidden>
+    <div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px;margin-top:8px">
+      <span id="netState" class="tag">Đang kết nối…</span>
+      <button id="logoutBtn" class="btn small ghost">Thoát</button>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="sVisit">…</b>người đang truy cập web</div>
+      <div class="stat"><b id="sRooms">0</b>phòng đang mở</div>
+      <div class="stat"><b id="sPlaying">0</b>phòng đang chơi</div>
+      <div class="stat"><b id="sOnline">0</b>người trong các phòng</div>
+      <div class="stat"><b id="sVoice">0</b>người đang bật mic</div>
+    </div>
+    <div class="panel" style="padding:12px 14px;margin-bottom:14px">
+      <b>📢 Thông báo cho tất cả các phòng</b>
+      <div class="ann"><input id="annAll" class="input" maxlength="300" placeholder="Ví dụ: 10 phút nữa web bảo trì"><button id="annAllBtn" class="btn small gold">Gửi</button></div>
+    </div>
+    <div id="rooms" class="rooms"></div>
+    <p class="dim" style="font-size:12px;margin-top:18px">Phòng hiện ở đây khi máy chủ phòng đang mở trang (mỗi phòng tự báo về sau tối đa 15 giây). Để trang này mở thì danh sách luôn cập nhật. Chỉ mở trang quản lý ở một tab/máy một lúc.</p>
+    <div id="log"></div>
+  </div>
+</div>
+<script src="vendor/peerjs.min.js"></script>
+<script>window.Peer || document.write('<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"><\/script>')</script>
+<script src="net.js?v=20261205c"></script>
+<script src="lobby.js?v=20261205c"></script>
+<script src="quanly.js?v=20261205c"></script>
+</body>
+</html>

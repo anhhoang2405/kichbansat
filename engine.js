@@ -51,6 +51,7 @@
   E.join = function (pid, name) {
     const s = this.s; name = String(name || "Khách").slice(0, 24).trim() || "Khách";
     if (this.isWatcher(pid)) { s.watchers[pid].online = true; s.watchers[pid].name = name; return { ok: true }; }
+    if (s.banned && s.banned[pid]) return { ok: false, err: "Bạn đã bị mời ra khỏi phòng này." };
     if (s.players[pid]) { s.players[pid].online = true; s.players[pid].voice = false; s.players[pid].name = name; return { ok: true }; }
     if (s.banned && s.banned[pid]) return { ok: false, err: "Chủ phòng đã mời bạn ra khỏi phòng này." };
     if (s.phase >= 0) return { ok: false, err: "Ván đã bắt đầu, không thể vào thêm người mới." };
@@ -83,13 +84,18 @@
     this.log(pid === s.hostPid ? "Chủ phòng " + w.name + " vào chơi." : w.name + " được chủ phòng cho vào chơi.");
     return { ok: true };
   };
+  // quản lý = người xem vào bằng mã bí mật: có toàn quyền như chủ phòng
+  E.isAdmin = function (pid) { return !!(this.s.watchers && this.s.watchers[pid] && this.s.watchers[pid].secret); };
+  E.isBoss = function (pid) { return pid === this.s.hostPid || this.isAdmin(pid); };
+  // người xem được nói/chat: chủ phòng đang xem và quản lý
+  E.watcherTalks = function (pid) { return this.isWatcher(pid) && (pid === this.s.hostPid || this.isAdmin(pid)); };
   E.watcherIds = function () { return Object.keys(this.s.watchers || {}); };
   // sức chứa phòng: người chơi + người xem do chủ phòng chọn (link xem riêng không tính)
   E.roomMax = function () { return this.c.roomMax || 10; };
   E.roomCount = function () { return this.s.order.length + Object.values(this.s.watchers || {}).filter((w) => !w.secret).length; };
   E.setOnline = function (pid, on) { if (this.isWatcher(pid)) { this.s.watchers[pid].online = on; return; } const p = this.s.players[pid]; if (p) { p.online = on; if (!on) p.voice = false; } };
   // gọi thoại: chỉ ghi ai đang ở trong kênh thoại, âm thanh đi thẳng giữa các máy
-  E.setVoice = function (pid, on, muted) { const p = this.s.players[pid] || (this.isWatcher(pid) && pid === this.s.hostPid ? this.s.watchers[pid] : null); if (p) { p.voice = !!on; p.muted = !!muted; } };
+  E.setVoice = function (pid, on, muted) { const p = this.s.players[pid] || (this.watcherTalks(pid) ? this.s.watchers[pid] : null); if (p) { p.voice = !!on; p.muted = !!muted; } };
 
   E.pick = function (pid, charId) {
     const s = this.s; if (s.phase >= 0) return;
@@ -276,7 +282,7 @@
 
   // ---------- Trò chuyện ----------
   E.chat = function (pid, text, to) {
-    const s = this.s; text = String(text || "").slice(0, 600).trim(); if (!text || !(s.players[pid] || (pid === s.hostPid && this.isWatcher(pid)))) return;
+    const s = this.s; text = String(text || "").slice(0, 600).trim(); if (!text || !(s.players[pid] || this.watcherTalks(pid))) return;
     if (to && !s.players[to] && !(to === s.hostPid && this.isWatcher(to))) to = null;
     this.log(text, { from: pid, to: to || null, kind: to ? "dm" : "chat" });
     this.emit({ to: to || null, kind: "sfx", name: "message", except: pid });
@@ -342,7 +348,7 @@
   };
 
   // ---------- Góc nhìn riêng cho từng người ----------
-  E.viewFor = function (pid) {
+  E.viewFor = function (pid, asWatcher) {
     if (this.isWatcher(pid)) return this.watchView(pid);
     const s = this.s, ph = this.phaseDef(), me = s.players[pid] || null;
     const players = s.order.map((x) => {
@@ -370,14 +376,14 @@
       results: final ? s.results : null,
       canStart: s.phase < 0 ? this.canStart() : null,
       allowMissing: s.allowMissing, locked: !!s.locked,
-      watchers: Object.values(s.watchers || {}).filter((w) => !w.secret).map((w) => ({ pid: w.pid, name: w.name, online: w.online, host: w.pid === s.hostPid, voice: !!w.voice && w.pid === s.hostPid, muted: !!w.muted })),
+      watchers: Object.values(s.watchers || {}).filter((w) => !w.secret || asWatcher === w.pid || (w.voice && w.online) || this.isAdmin(asWatcher)).map((w) => ({ pid: w.pid, name: w.secret ? "Quản lý" : w.name, online: w.online, host: w.pid === s.hostPid, admin: !!w.secret, voice: !!w.voice && (w.pid === s.hostPid || !!w.secret), muted: !!w.muted })),
     };
   };
 
   E.watchView = function (pid) {
-    const s = this.s, v = this.viewFor(null), w = s.watchers[pid];
+    const s = this.s, v = this.viewFor(null, pid), w = s.watchers[pid];
     v.me = { pid, name: w.name, charId: null, watch: true, secret: !!w.secret };
-    v.watch = true;
+    v.watch = true; v.admin = !!w.secret;
     v.myCards = Object.keys(s.holders);
     v.holders = Object.assign({}, s.holders);
     v.allVotes = Object.assign({}, s.votes);

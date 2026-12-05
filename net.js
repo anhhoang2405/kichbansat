@@ -2,6 +2,7 @@
 // Không cần máy chủ riêng: dùng dịch vụ kết nối công khai của PeerJS. ?signal=host:port để dùng máy chủ riêng.
 (function () {
   const PREFIX = "kbsvn-v1-";
+  const ADMIN_ID = PREFIX + "quanly-8e5ea29e9d5a"; // trang quản lý tổng nhận báo cáo của mọi phòng ở mã này
 
   function peerConfig() {
     const q = new URLSearchParams(location.search);
@@ -54,6 +55,7 @@
         return;
       }
       if (err.type === "unavailable-id") return self.h.onError && self.h.onError("code-taken", err);
+      if (err.type === "peer-unavailable") return; // trang quản lý chưa mở: bỏ qua
       if (err.type === "network" || err.type === "server-error" || err.type === "socket-error" || err.type === "socket-closed") {
         self.h.onError && self.h.onError("network", err);
         setTimeout(() => { if (peer.disconnected && !peer.destroyed) try { peer.reconnect(); } catch (e) {} }, 3000);
@@ -248,5 +250,5 @@
   RoomClient.prototype.close = function () { try { this.r && this.r.leave(); } catch (e) {} };
 
   const inArtifact = /[?&]roommode/.test(location.search) || /claudeusercontent\.com$|claude\.ai$/.test(location.hostname) || (!!(window.claude && window.claude.use) && !/^(localhost|127\.)/.test(location.hostname));
-  window.KbsNet = inArtifact ? { Host: RoomHost, Client: RoomClient, randomCode, mode: "room", peerConfig, PREFIX } : { Host, Client, randomCode, mode: "p2p", peerConfig, PREFIX };
+  window.KbsNet = inArtifact ? { Host: RoomHost, Client: RoomClient, randomCode, mode: "room", peerConfig, PREFIX } : { Host, Client, randomCode, mode: "p2p", peerConfig, PREFIX, ADMIN_ID };
 })();
