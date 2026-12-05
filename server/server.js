@@ -20,6 +20,8 @@ const PORT = Number(process.env.PORT || 8787);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const LK = { url: process.env.LIVEKIT_URL || "", key: process.env.LIVEKIT_KEY || "", secret: process.env.LIVEKIT_SECRET || "" };
 const MAX_CASE_BYTES = 3 * 1024 * 1024;
+const HOST = process.env.HOST || "127.0.0.1"; // chỉ nghe trong máy, mọi kết nối từ ngoài đi qua Caddy (HTTPS)
+const LIMIT = { rooms: 500, createPerHour: 20, socketsPerIp: 40, msgsPer5s: 60 };
 
 // mã người xem/quản lý: chỉ lưu dạng băm trong app.js, máy chủ đọc từ đó để khỏi phải sửa hai nơi
 function readWatchHash() {
@@ -28,9 +30,43 @@ function readWatchHash() {
 }
 let WATCH_HASH = readWatchHash();
 const sha256 = (t) => crypto.createHash("sha256").update(String(t)).digest("hex");
-const okKey = (k) => { WATCH_HASH = readWatchHash() || WATCH_HASH; return !!(k && WATCH_HASH && sha256(k) === WATCH_HASH); }; // đọc lại mỗi lần: đổi mã trong app.js không cần khởi động lại
+// Mã quản lý (cũng là mã người xem bí mật): sau khi quản lý đổi mã trên trang quản lý, mã chỉ lưu dạng băm scrypt
+// trong DATA_DIR/admin.json trên máy chủ (không nằm trong code công khai). Chưa đổi lần nào thì dùng mã cũ (băm trong app.js).
+const ADMIN_FILE = path.join(DATA_DIR, "admin.json");
+function adminRecord() { try { return JSON.parse(fs.readFileSync(ADMIN_FILE, "utf8")); } catch (e) { return null; } }
+function okKey(k) {
+  if (!k || typeof k !== "string" || k.length > 200) return false;
+  const rec = adminRecord();
+  if (rec && rec.salt && rec.hash) {
+    const h = crypto.scryptSync(k, Buffer.from(rec.salt, "base64"), 32, { N: 16384, r: 8, p: 1 });
+    return crypto.timingSafeEqual(h, Buffer.from(rec.hash, "base64"));
+  }
+  WATCH_HASH = readWatchHash() || WATCH_HASH;
+  return !!(WATCH_HASH && sha256(k) === WATCH_HASH);
+}
+function setKey(k) {
+  const salt = crypto.randomBytes(16), hash = crypto.scryptSync(k, salt, 32, { N: 16384, r: 8, p: 1 });
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(ADMIN_FILE, JSON.stringify({ salt: salt.toString("base64"), hash: hash.toString("base64"), at: new Date().toISOString() }), { mode: 0o600 });
+}
+// nhập sai mã nhiều lần: khóa địa chỉ đó 15 phút
+const fails = new Map(); // ip -> { n, first, until }
+function blocked(ip) { const f = fails.get(ip); return !!(f && f.until && f.until > Date.now()); }
+function failed(ip) {
+  const now = Date.now(); let f = fails.get(ip);
+  if (!f || now - f.first > 10 * 60e3) f = { n: 0, first: now, until: 0 };
+  if (++f.n >= 5) { f.until = now + 15 * 60e3; log("khóa " + ip + " 15 phút vì nhập sai mã nhiều lần"); }
+  fails.set(ip, f);
+}
+function checkKey(ws, k) {
+  if (blocked(ws.ip)) return "blocked";
+  if (okKey(k)) return "ok";
+  failed(ws.ip); return "bad";
+}
+const BLOCKED_TEXT = "Nhập sai mã quá nhiều lần. Thử lại sau 15 phút.";
 
 const rooms = new Map(); // code -> Room
+const creates = new Map(); // ip -> [thời điểm tạo phòng]
 const sockets = new Set();
 let dirty = false;
 
@@ -94,6 +130,10 @@ function onHello(ws, msg) {
     const c = msg.create;
     if (!c || typeof c !== "object" || !c.id || !Array.isArray(c.phases) || !Array.isArray(c.characters) || !c.cards) return sendWs(ws, { t: "rejected", text: "Dữ liệu vụ án không hợp lệ." });
     if (JSON.stringify(c).length > MAX_CASE_BYTES) return sendWs(ws, { t: "rejected", text: "Vụ án quá lớn." });
+    if (rooms.size >= LIMIT.rooms) return sendWs(ws, { t: "rejected", text: "Máy chủ đang quá nhiều phòng, thử lại sau ít phút." });
+    const now = Date.now(), cr = (creates.get(ws.ip) || []).filter((t) => now - t < 3600e3);
+    if (cr.length >= LIMIT.createPerHour) return sendWs(ws, { t: "rejected", text: "Bạn tạo quá nhiều phòng trong 1 giờ, thử lại sau." });
+    cr.push(now); creates.set(ws.ip, cr);
     room = new Room(code, c, createState(code, c.id, pid, pname || "Chủ phòng"));
     rooms.set(code, room);
     log("tạo phòng " + code + " (" + c.id + ")");
@@ -108,7 +148,8 @@ function onHello(ws, msg) {
   const attach = () => { room.conns[pid] = ws; ws.room = room; ws.pid = pid; delete room.lastView[pid]; };
 
   if (msg.watch) {
-    if (!okKey(msg.watch)) return sendWs(ws, { t: "rejected", text: "Mã người xem không đúng." });
+    const ck = checkKey(ws, msg.watch);
+    if (ck !== "ok") return sendWs(ws, { t: "rejected", text: ck === "blocked" ? BLOCKED_TEXT : "Mã người xem không đúng." });
     const r = e.watchJoin(pid, pname);
     if (!r.ok) return sendWs(ws, { t: "rejected", text: r.err });
     attach(); room.sync(); ambience(room, pid); return;
@@ -239,9 +280,19 @@ function onMessage(ws, msg) {
     case "lobby": ws.lobbyId = String(msg.id || "").slice(0, 40) || null; ws.wantLobby = true; return sendWs(ws, { t: "sum", s: lobbySummary() });
     case "voiceToken": { const r = ws.room; if (!r || r.conns[ws.pid] !== ws) return sendWs(ws, { t: "voiceToken", err: "not-in-room" }); return sendWs(ws, Object.assign({ t: "voiceToken" }, voiceToken(r, ws.pid) || { err: "no-voice" })); }
     case "admin": {
-      if (!okKey(msg.key)) return sendWs(ws, { t: "adminErr", text: "Mã quản lý không đúng." });
+      const ck = checkKey(ws, msg.key);
+      if (ck !== "ok") return sendWs(ws, { t: "adminErr", text: ck === "blocked" ? BLOCKED_TEXT : "Mã quản lý không đúng." });
       ws.isAdmin = true; ws.wantLobby = true;
       sendWs(ws, { t: "adminOk" }); sendAdminRooms(ws, true); return;
+    }
+    case "setKey": { // đổi mã quản lý: phải đưa đúng mã hiện tại
+      const ck = checkKey(ws, msg.key);
+      if (ck !== "ok") return sendWs(ws, { t: "setKey", ok: false, text: ck === "blocked" ? BLOCKED_TEXT : "Mã hiện tại không đúng." });
+      const nk = String(msg.newKey || "");
+      if (nk.length < 10 || nk.length > 100) return sendWs(ws, { t: "setKey", ok: false, text: "Mã mới phải dài từ 10 đến 100 ký tự." });
+      try { setKey(nk); } catch (e) { return sendWs(ws, { t: "setKey", ok: false, text: "Máy chủ không lưu được mã mới." }); }
+      log("đã đổi mã quản lý");
+      return sendWs(ws, { t: "setKey", ok: true });
     }
     case "cmd": {
       if (!ws.isAdmin) return;
@@ -269,9 +320,17 @@ const server = http.createServer((req, res) => {
   res.writeHead(404); res.end();
 });
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: MAX_CASE_BYTES + 65536, perMessageDeflate: { threshold: 1024 } });
-wss.on("connection", (ws) => {
+wss.on("connection", (ws, req) => {
+  const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  ws.ip = (HOST === "127.0.0.1" && fwd) || req.socket.remoteAddress || "?";
+  let same = 0; sockets.forEach((o) => { if (o.ip === ws.ip) same++; });
+  if (same >= LIMIT.socketsPerIp) { try { ws.close(1013, "too many"); } catch (e) {} return; }
   ws.seen = Date.now(); sockets.add(ws);
+  ws.win = Date.now(); ws.cnt = 0;
   ws.on("message", (data) => {
+    const now = Date.now();
+    if (now - ws.win > 5000) { ws.win = now; ws.cnt = 0; }
+    if (++ws.cnt > LIMIT.msgsPer5s) { if (ws.cnt > LIMIT.msgsPer5s * 4) try { ws.terminate(); } catch (e) {} return; } // gửi dồn dập: bỏ qua, quá đà thì cắt
     let msg; try { msg = JSON.parse(data); } catch (e) { return; }
     if (!msg || typeof msg !== "object" || typeof msg.t !== "string") return;
     try { onMessage(ws, msg); } catch (e) { log("lỗi xử lý " + msg.t + ": " + (e && e.stack || e)); }
@@ -317,9 +376,10 @@ function load() {
   } catch (e) {}
 }
 setInterval(save, 5000);
+setInterval(() => { const now = Date.now(); fails.forEach((f, ip) => { if (now - f.first > 30 * 60e3 && f.until < now) fails.delete(ip); }); creates.forEach((a, ip) => { if (!a.some((t) => now - t < 3600e3)) creates.delete(ip); }); }, 60e3);
 function shutdown() { log("tắt máy chủ, lưu phòng…"); dirty = true; save(); process.exit(0); }
 process.on("SIGTERM", shutdown); process.on("SIGINT", shutdown);
 function log(t) { console.log(new Date().toISOString() + " " + t); }
 
 load();
-server.listen(PORT, () => log("máy chủ ván chơi chạy ở cổng " + PORT + (LK.url ? ", thoại: " + LK.url : ", chưa bật thoại")));
+server.listen(PORT, HOST, () => log("máy chủ ván chơi chạy ở cổng " + PORT + (LK.url ? ", thoại: " + LK.url : ", chưa bật thoại")));

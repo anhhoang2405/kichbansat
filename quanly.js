@@ -13,7 +13,7 @@
 
   async function login(k) {
     if (!k) return;
-    if ((await sha256(k)) !== HASH) { $("#loginErr").textContent = "Mã quản lý không đúng."; return; }
+    if (KbsNet.mode !== "server" && (await sha256(k)) !== HASH) { $("#loginErr").textContent = "Mã quản lý không đúng."; return; } // có máy chủ: máy chủ tự kiểm mã
     KEY = k; try { localStorage.setItem("kbs-admin-key", k); } catch (e) {}
     $("#login").hidden = true; $("#main").hidden = false;
     open();
@@ -36,8 +36,12 @@
       onOpen() { sock.raw({ t: "admin", key: KEY }); },
       onStatus(s) { if (s === "lost") setNet("Mất kết nối với máy chủ, đang thử lại…", false); },
       onMessage(m) {
-        if (m.t === "adminOk") { setNet("● Đang theo dõi mọi phòng trên máy chủ", true); log("Trang quản lý đã sẵn sàng."); return; }
-        if (m.t === "adminErr") { setNet(m.text, false); return; }
+        if (m.t === "setKey") { $("#keyMsg").textContent = m.ok ? "✓ Đã đổi mã. Từ giờ đăng nhập và link xem bí mật dùng mã mới." : m.text; if (m.ok) { KEY = $("#newKey1").value; try { localStorage.setItem("kbs-admin-key", KEY); } catch (e) {} $("#newKey1").value = $("#newKey2").value = ""; } return; }
+        if (m.t === "adminOk") { $("#keyBox").hidden = false; setNet("● Đang theo dõi mọi phòng trên máy chủ", true); log("Trang quản lý đã sẵn sàng."); return; }
+        if (m.t === "adminErr") { // sai mã: về ô đăng nhập
+          try { localStorage.removeItem("kbs-admin-key"); } catch (e) {}
+          sock.close(); $("#main").hidden = true; $("#login").hidden = false; $("#loginErr").textContent = m.text; return;
+        }
         if (m.t === "closed" && rooms[m.code]) { delete rooms[m.code]; log("Đã đóng phòng " + m.code + "."); render(); return; }
         if (m.t !== "rooms") return;
         const seen = {};
@@ -47,6 +51,14 @@
       },
     });
   }
+  // đổi mã quản lý (chỉ khi có máy chủ): mã mới chỉ lưu dạng băm trên máy chủ
+  $("#keyBtn").onclick = () => {
+    const a = $("#newKey1").value, b = $("#newKey2").value;
+    if (a.length < 10) { $("#keyMsg").textContent = "Mã mới phải dài ít nhất 10 ký tự."; return; }
+    if (a !== b) { $("#keyMsg").textContent = "Hai lần nhập mã mới không khớp."; return; }
+    if (!sock || !sock.send({ t: "setKey", key: KEY, newKey: a })) { $("#keyMsg").textContent = "Đang mất kết nối với máy chủ, thử lại sau."; return; }
+    $("#keyMsg").textContent = "Đang đổi…";
+  };
   function open() {
     if (KbsNet.mode === "server") { openServer(); return; }
     if (peer) try { peer.destroy(); } catch (e) {}
