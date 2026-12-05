@@ -109,9 +109,9 @@ window.KBS_CASES["hoa-su"] = {
     "22:25 tôi rời phòng, đi cầu thang phụ xuống hành lang đông để không ai thấy. 22:30 tôi bước vào thư phòng, đúng lúc đồng hồ quả lắc đánh một tiếng báo mười rưỡi. Thịnh nói anh ta bị ung thư gan, sống không quá nửa năm. Anh ta muốn nhẹ lòng trước khi chết, nên sáng mai sẽ nói hết chuyện năm 1986 và năm 1989 với Quân và luật sư. Tôi van xin anh ta. Ông bác sĩ sáu mươi mốt tuổi quỳ xuống van xin. Thịnh chỉ nói: \"Mười năm rồi, tôi không giữ nổi nữa. Sáng mai tôi nói với Quân.\" Anh ta muốn nhẹ lòng bằng cách đặt cả gánh nặng lên vai tôi.",
     "Khoảng 22:40, Thịnh mở két, cúi xuống cất phong bì xanh. Tôi không nhớ mình đã quyết định lúc nào. Tôi chỉ nhớ trong tay mình là chiếc chặn giấy bằng đồng hình con nghê trên bàn, và tôi đánh mạnh vào sau đầu anh ta, phía bên phải. Thịnh ngã xuống, bàn tay vớ lấy vạt áo len của tôi rồi buông ra. Tôi là bác sĩ, tôi biết anh ta đã đi ngay lúc ấy.",
     "Tám phút sau đó là tám phút tỉnh táo nhất đời tôi. Tôi lấy phong bì xanh, để mặc két mở. Tôi lau chặn giấy bằng khăn tay rồi ném xuống gầm bàn. Rồi tôi nhìn chiếc đồng hồ quả lắc và nghĩ ra cách cứu mình: tôi vặn kim tới 23:15, lấy một tờ giấy nháp trong sọt rác gấp lại chèn cho quả lắc đứng yên. Đến 23:15, tôi sẽ lo cho mình đang ngồi cạnh một ai đó.",
-    "22:48 tôi ra khỏi thư phòng, lên cầu thang phụ. Tay tôi còn dính máu, có thể đã chạm vào tay vịn. Vừa về tới phòng thì 22:50 điện tắt. Trong bóng tối tôi rửa tay, ném phong bì xanh vào lò sưởi nhỏ của phòng; vội quá, tôi không chắc nó đã cháy hết. Chiếc áo len đứt mất một cúc, vạt áo dính máu. Tôi cởi ra treo sau cửa phòng tắm, khoác áo gi-lê xám. Tôi không dám quay lại tìm chiếc cúc. 22:52 tôi cầm đèn pin xuống phòng khách bằng cầu thang chính, ngồi xuống như một ông già bị mất điện làm tỉnh giấc.",
+    "22:48 tôi ra khỏi thư phòng, lên cầu thang phụ. Tay tôi còn dính máu, có thể đã chạm vào tay vịn. Chiếc áo len đứt mất một cúc, vạt áo dính máu. Đầu cầu thang có cái tủ chăn khăn cả tầng hai dùng chung; tôi cởi áo, cuộn tròn, nhét xuống đáy tủ dưới chồng khăn trải giường. Vừa về tới phòng thì 22:50 điện tắt. Trong bóng tối tôi rửa tay, ném phong bì xanh vào lò sưởi nhỏ của phòng; vội quá, tôi không chắc nó đã cháy hết. Tôi khoác áo gi-lê xám. Tôi không dám quay lại tìm chiếc cúc. 22:52 tôi cầm đèn pin xuống phòng khách bằng cầu thang chính, ngồi xuống như một ông già bị mất điện làm tỉnh giấc.",
     "22:55 có tiếng vỡ ở phía thư phòng, tim tôi như ngừng đập. 22:58 bà Lan xuống, rồi Tư vào, nói làm vỡ bình trước cửa thư phòng và gõ cửa không ai trả lời. May thay bà Lan gạt đi: \"Anh Thịnh chắc ngủ rồi, đừng làm phiền.\" 23:00 Quân và cô Diệp xuống. Từ 23:05 tôi ngồi bên bà Lan cạnh lò sưởi, không rời bà nửa bước. Hai lần tôi nhìn đồng hồ đeo tay và nói to: \"Mới 11 giờ 10\", rồi \"11 giờ 15 rồi đấy\". 23:30 cô Diệp hét lên. Tôi quỳ xuống khám thi thể của người bạn mình vừa giết, và tuyên bố anh ta chết \"khoảng 15 đến 20 phút trước, người còn ấm\". Tôi ngửi thấy mùi thuốc an thần trong cốc trà gừng, mùi của chính thứ thuốc tôi kê cho bà Lan, và tôi nói to điều đó lên.",
-    "Trước mặt mọi người, câu chuyện của tôi phải là: \"21:30 tôi lên phòng đọc sách, không ra khỏi phòng cho đến khi mất điện, 22:52 thì xuống phòng khách. Tối nay tôi không hề vào thư phòng.\" Ai hỏi về chiếc áo len, tôi sẽ nói bị đổ rượu nên thay. Nhưng tôi biết còn những kẽ hở: chiếc cúc áo không biết rơi ở đâu, đống tro chưa cháy hết trong lò sưởi phòng tôi, phòng bà Lan nằm ngay đối diện, và có thể còn một vệt máu trên tay vịn cầu thang phụ. Tôi là người đã giết Lương Bá Thịnh, và không ai được biết điều đó. Đêm nay, đến khi trời sáng, tôi phải là ông bác sĩ hiền mà ai cũng tin."
+    "Trước mặt mọi người, câu chuyện của tôi phải là: \"21:30 tôi lên phòng đọc sách, không ra khỏi phòng cho đến khi mất điện, 22:52 thì xuống phòng khách. Tối nay tôi không hề vào thư phòng.\" Ai hỏi về chiếc áo len, tôi sẽ nói bị đổ rượu nên thay. Nhưng tôi biết còn những kẽ hở: chiếc cúc áo không biết rơi ở đâu, chiếc áo len nằm dưới đáy tủ khăn ngoài hành lang, đống tro chưa cháy hết trong lò sưởi phòng tôi, phòng bà Lan nằm ngay đối diện, và có thể còn một vệt máu trên tay vịn cầu thang phụ. Tôi là người đã giết Lương Bá Thịnh, và không ai được biết điều đó. Đêm nay, đến khi trời sáng, tôi phải là ông bác sĩ hiền mà ai cũng tin."
    ],
    "missionsText": [
     "Cuối ván, tôi không phải người bị cả bàn bỏ phiếu nhiều nhất (+5 điểm).",
@@ -427,11 +427,11 @@ window.KBS_CASES["hoa-su"] = {
    {
     "id": "V2-09",
     "star": false,
-    "loc": "Phòng Hiền",
-    "title": "Áo len",
-    "text": "Sau cửa phòng tắm treo chiếc áo len cardigan màu kem, thiếu cúc thứ ba từ trên xuống; các cúc còn lại bằng sừng, 2 lỗ. Vạt phải có vết nâu đã bị chà nước. Trong chậu rửa có một khăn tay ướt thêu chữ \"H\".",
+    "loc": "Hành lang tầng 2",
+    "title": "Tủ khăn đầu cầu thang",
+    "text": "Tủ đựng chăn khăn ở đầu cầu thang phụ, cả tầng hai dùng chung. Dưới đáy, bên dưới chồng khăn trải giường, có một chiếc áo len cardigan màu kem bị cuộn tròn: thiếu cúc thứ ba từ trên xuống, các cúc còn lại bằng sừng, 2 lỗ. Vạt phải có vết nâu sẫm đã bị chà nước.",
     "kind": "Then chốt",
-    "gm": "Khớp với cúc ở T-01."
+    "gm": "Khớp với cúc ở T-01. Áo của ai thì phải nhớ lại trang phục bữa tối và ai đã thay áo."
    },
    {
     "id": "V2-10",
@@ -929,7 +929,7 @@ window.KBS_CASES["hoa-su"] = {
    ],
    [
     "Xác nhận Hiền",
-    "Cúc áo len màu kem trong tay nạn nhân (T-01, V2-09). Hiền đã thay áo. Vết máu trên cầu thang phụ (V1-09) và tiếng bước chân 22:25, 22:50 trước phòng Lan (V2-12). Sổ tay ghi hẹn '22h30 — H' (V2-01)."
+    "Cúc áo len màu kem trong tay nạn nhân (T-01, V2-09). Chiếc áo len kem thiếu cúc giấu trong tủ khăn tầng 2 là áo Hiền mặc lúc ăn tối, và Hiền đã thay sang gi-lê. Vết máu trên cầu thang phụ (V1-09) và tiếng bước chân 22:25, 22:50 trước phòng Lan (V2-12). Sổ tay ghi hẹn '22h30 — H' (V2-01)."
    ],
    [
     "Động cơ",
