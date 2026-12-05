@@ -237,8 +237,19 @@
 
   function hostAction(pid, msg) {
     const isHost = engine.isBoss(pid); // chủ phòng hoặc quản lý
-    if (engine.isWatcher(pid) && msg.t !== "voice" && !(isHost && ["start", "allowMissing", "lock", "shuffle", "pause", "add", "next", "kick", "muteP", "announce", "toWatch", "toPlay", "done", "chat", "voice"].includes(msg.t))) return; // người xem chỉ xem; riêng chủ phòng vẫn điều khiển ván
+    if (engine.isWatcher(pid) && msg.t !== "voice" && msg.t !== "leave" && !(isHost && ["start", "allowMissing", "lock", "shuffle", "pause", "add", "next", "kick", "muteP", "announce", "toWatch", "toPlay", "done", "chat", "voice"].includes(msg.t))) return; // người xem chỉ xem; riêng chủ phòng vẫn điều khiển ván
     switch (msg.t) {
+      case "leave": { // người chơi tự bấm Rời phòng (chủ phòng rời thì đóng cả phòng, xử lý ở máy chủ)
+        if (pid === engine.s.hostPid) return;
+        const w = engine.isWatcher(pid) && engine.s.watchers[pid], p = engine.s.players[pid];
+        if (w) { delete engine.s.watchers[pid]; if (!w.secret) engine.log(w.name + " đã rời phòng."); }
+        else if (p) {
+          if (engine.s.phase < 0) { delete engine.s.players[pid]; engine.s.order = engine.s.order.filter((x) => x !== pid); }
+          else engine.setOnline(pid, false); // giữa ván: giữ ghế (vai, thẻ) để ván vẫn chạy
+          engine.log(p.name + " đã rời phòng.");
+        }
+        delete lastView[pid];
+      } break;
       case "toWatch": if (isHost) engine.makeWatcher(msg.pid); break;
       case "toPlay": if (isHost) { const r = engine.makePlayer(msg.pid); if (r.err) engine.emit({ to: pid, kind: "toast", text: r.err }); } break;
       case "pick": engine.pick(pid, msg.charId); break;
@@ -311,20 +322,45 @@
     boss.timer = setInterval(tryLink, 15000); setTimeout(tryLink, 2000);
   }
   // quản lý đóng phòng: mời mọi người ra, xóa phòng khỏi máy này, về trang chủ
-  function closeRoomByAdmin(reason) {
+  function closeRoomByAdmin(reason, self) {
     if (!engine) return;
     const code = engine.s.code, text = reason || "Quản lý đã đóng phòng " + code + ".";
     clearInterval(hostingBeat); store.del("kbs-hosting");
-    Object.keys(host.conns || {}).forEach((pid) => host.reject(host.conns[pid], text));
+    if (host.conns) Object.keys(host.conns).forEach((pid) => host.reject(host.conns[pid], text));
+    else engine.s.order.concat(engine.watcherIds()).forEach((pid) => { if (pid !== PID) host.reject({ pid }, text); });
     try { boss.conn && boss.conn.send({ t: "closed", code }); } catch (e) {}
     clearInterval(hostTimer); clearInterval(boss.timer);
     store.del("kbs-host-" + code); store.del("kbs-host-last");
     try { sessionStorage.removeItem("kbs-hostroom"); } catch (e) {}
-    store.sset("kbs-rejected", text);
+    if (self) forgetRoom(); else store.sset("kbs-rejected", text);
     const noop = () => {}; host.h = { onOpen: noop, onError: noop, onHello: noop, onLeave: noop, onMessage: noop };
     engine = null;
     setTimeout(() => { try { host.close(); } catch (e) {} location.href = location.pathname + (Q.get("signal") ? "?signal=" + Q.get("signal") + "&dev=1" : ""); }, 1200);
   }
+  // bấm Rời phòng: quên phòng và định danh trên máy này để không tự nối lại; chủ phòng rời thì đóng phòng (trả lại mã/mật khẩu phòng)
+  function forgetRoom() {
+    try { ["kbs-room", "kbs-hostroom", "kbs-pid"].forEach((k) => sessionStorage.removeItem(k)); } catch (e) {}
+    store.del("kbs-pid"); store.del("kbs-lastroom");
+  }
+  async function leaveRoom() {
+    const v = ui.view, playing = !!(v && v.phase >= 0 && !(CASE.phases[v.phase] || {}).final);
+    if (engine) {
+      const txt = playing ? "Bạn là chủ phòng. Rời đi sẽ ĐÓNG PHÒNG, ván đang chơi kết thúc và mọi người bị đưa về trang chủ. Vẫn rời?" : "Bạn là chủ phòng. Rời đi sẽ đóng phòng, mọi người trong phòng chờ được đưa về trang chủ. Vẫn rời?";
+      if (!(await ask(txt))) return;
+      if (!engine) return;
+      closeRoomByAdmin("Chủ phòng đã rời, phòng " + engine.s.code + " đã đóng.", true);
+      toast("Đang đóng phòng…");
+      return;
+    }
+    if (!(await ask(playing && !(v && v.watch) ? "Rời phòng giữa ván? Vai của bạn sẽ bị bỏ trống. Muốn vào lại thì nhập mã phòng và đúng tên cũ." : "Rời phòng và về trang chủ?"))) return;
+    try { client && client.send({ t: "leave" }); } catch (e) {}
+    forgetRoom();
+    setTimeout(() => {
+      try { client && client.close(); } catch (e) {}
+      const u = new URL(location.href); u.searchParams.delete("room"); location.href = u.toString();
+    }, 400);
+  }
+  $("#leaveBtn").onclick = leaveRoom;
   function bossReport(force) {
     const c = boss.conn; if (!engine || !c || !c.open || !boss.authed) return;
     if (!force && Date.now() - boss.sentAt < 2000) { clearTimeout(boss.later); boss.later = setTimeout(() => bossReport(true), 2100); return; }
