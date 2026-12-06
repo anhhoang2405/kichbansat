@@ -192,7 +192,7 @@ Room.prototype.info = function () {
   const e = this.engine, s = e.s, ph = e.phaseDef(), C = this.caseData;
   return {
     ver: 2, code: s.code, caseId: C.id, title: C.title, phase: s.phase, phaseName: ph ? ph.name : "Phòng chờ", total: C.phases.length,
-    remaining: e.remaining(), paused: !!s.paused, locked: !!s.locked, final: !!(ph && ph.final),
+    remaining: e.remaining(), paused: !!s.paused, locked: !!s.locked, missingOk: !!(s.allowMissing && s.adminMissing), need: C.players, final: !!(ph && ph.final),
     players: s.order.map((pid) => { const p = s.players[pid], ch = p.charId && C.characters.find((x) => x.id === p.charId); return { pid, name: p.name, char: ch ? ch.name : "", online: !!p.online, voice: !!p.voice, muted: !!p.muted, host: pid === s.hostPid }; }),
     watchers: Object.values(s.watchers || {}).map((w) => ({ pid: w.pid, name: w.name, online: !!w.online, admin: !!w.secret, host: w.pid === s.hostPid })),
     owner: s.owner ? { name: s.owner.name, email: s.owner.email } : null,
@@ -315,7 +315,7 @@ function act(room, pid, msg) {
     case "toPlay": if (isHost) { const r = engine.makePlayer(msg.pid); if (r.err) engine.emit({ to: pid, kind: "toast", text: r.err }); } break;
     case "pick": engine.pick(pid, msg.charId); break;
     case "shuffle": if (isHost) engine.shuffleSeats(); break;
-    case "allowMissing": if (isHost) s.allowMissing = !!msg.on; break;
+    case "allowMissing": if (isHost) { s.allowMissing = !!msg.on; if (engine.isAdmin(pid) || msg.admin) s.adminMissing = !!msg.on; } break; // chỉ quản lý mở được chơi thiếu người
     case "start": if (isHost) { const r = engine.start(Number(msg.pace) || 1); if (!r.ok) engine.emit({ to: pid, kind: "toast", text: r.why }); } break;
     case "ready": engine.setReady(pid, msg.on); break;
     case "search": engine.search(pid, msg.loc); break;
@@ -440,12 +440,12 @@ function onMessage(ws, msg) {
         log("chặn tài khoản " + o.email);
         closeRoom(room, "Quản lý đã đóng phòng " + room.code + "."); return;
       }
-      if (["pause", "add", "next", "kick", "muteP", "announce", "lock"].includes(c.t)) act(room, room.engine.s.hostPid, c);
+      if (["pause", "add", "next", "kick", "muteP", "announce", "lock", "allowMissing"].includes(c.t)) act(room, room.engine.s.hostPid, c);
       return;
     }
   }
   const room = ws.room;
-  if (room && room.conns[ws.pid] === ws) act(room, ws.pid, msg);
+  if (room && room.conns[ws.pid] === ws) { delete msg.admin; act(room, ws.pid, msg); } // cờ admin chỉ đến từ lệnh của trang quản lý
 }
 function sendAdminRooms(ws, force) {
   const list = [...rooms.values()].map((r) => r.info()), j = JSON.stringify(list);

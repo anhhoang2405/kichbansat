@@ -244,7 +244,7 @@
         const ph = engine.phaseDef(); if (ph) host.send(pid, { t: "fx", fx: { kind: "ambience", name: ph.ambience } });
       },
       onLeave(pid) { delete lastView[pid]; if (!engine) return; engine.setOnline(pid, false); hostSync(); },
-      onMessage(pid, msg) { hostAction(pid, msg); },
+      onMessage(pid, msg) { if (msg) delete msg.admin; hostAction(pid, msg); },
     });
     clearInterval(hostTimer);
     let aloneSince = Date.now();
@@ -288,7 +288,7 @@
       case "toPlay": if (isHost) { const r = engine.makePlayer(msg.pid); if (r.err) engine.emit({ to: pid, kind: "toast", text: r.err }); } break;
       case "pick": engine.pick(pid, msg.charId); break;
       case "shuffle": if (isHost) engine.shuffleSeats(); break;
-      case "allowMissing": if (isHost) engine.s.allowMissing = !!msg.on; break;
+      case "allowMissing": if (isHost) { engine.s.allowMissing = !!msg.on; if (engine.isAdmin(pid) || msg.admin) engine.s.adminMissing = !!msg.on; } break;
       case "start": if (isHost) { const r = engine.start(Number(msg.pace) || 1); if (!r.ok) engine.emit({ to: pid, kind: "toast", text: r.why }); } break;
       case "ready": engine.setReady(pid, msg.on); break;
       case "search": engine.search(pid, msg.loc); break;
@@ -347,7 +347,7 @@
           if (!boss.authed || boss.conn !== c || m.t !== "cmd" || !engine) return;
           const cmd = Object.assign({}, m.cmd || {}, { admin: true });
           if (cmd.t === "close") { closeRoomByAdmin(); return; }
-          if (["pause", "add", "next", "kick", "muteP", "announce", "lock"].includes(cmd.t)) hostAction(engine.s.hostPid, cmd);
+          if (["pause", "add", "next", "kick", "muteP", "announce", "lock", "allowMissing"].includes(cmd.t)) hostAction(engine.s.hostPid, Object.assign({}, cmd, { admin: true }));
         });
         c.on("close", () => { if (boss.conn === c) boss.conn = null; });
         c.on("error", () => {});
@@ -423,7 +423,7 @@
     const s = engine.s, ph = engine.phaseDef();
     const info = {
       ver: 2, code: s.code, title: CASE.title, phase: s.phase, phaseName: ph ? ph.name : "Phòng chờ", total: CASE.phases.length,
-      remaining: engine.remaining(), paused: !!s.paused, locked: !!s.locked, final: !!(ph && ph.final),
+      remaining: engine.remaining(), paused: !!s.paused, locked: !!s.locked, final: !!(ph && ph.final), missingOk: !!(s.allowMissing && s.adminMissing),
       players: s.order.map((pid) => { const p = s.players[pid], ch = p.charId && CASE.characters.find((x) => x.id === p.charId); return { pid, name: p.name, char: ch ? ch.name : "", online: !!p.online, voice: !!p.voice, muted: !!p.muted, host: pid === s.hostPid }; }),
       watchers: Object.values(s.watchers || {}).map((w) => ({ pid: w.pid, name: w.name, online: !!w.online, admin: !!w.secret, host: w.pid === s.hostPid })),
     };
@@ -682,7 +682,7 @@
         '<div class="actions"><button class="btn small" data-act="shuffle">Chia vai ngẫu nhiên</button>' +
         '<label class="row" style="gap:6px;font-size:13px">Nhịp chơi <select id="paceSel" class="input" style="width:auto;padding:5px">' +
         '<option value="1">Chuẩn (~150 phút)</option><option value="0.6">Nhanh (~90 phút)</option><option value="0.4">Rất nhanh (~60 phút)</option>' + (DEV ? '<option value="0.03">Thử máy (~5 phút)</option>' : "") + "</select></label>" +
-        (window.KBS_TEST_ALLOW_MISSING ? '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="allowMissing" ' + (v.allowMissing ? "checked" : "") + "> Cho phép chơi thiếu người (chỉ khi thử trên máy)</label>" : "") +
+        (window.KBS_TEST_ALLOW_MISSING || v.admin ? '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="allowMissing" ' + (v.allowMissing ? "checked" : "") + "> 🧪 Cho phép chơi thiếu người (quản lý thử kịch bản)</label>" : "") +
         '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="lock" ' + (v.locked ? "checked" : "") + "> 🔒 Khóa phòng (đủ người rồi thì khóa, người lạ có mã cũng không vào được)</label></div>" +
         (v.admin ? "" : '<div class="actions"><button class="btn small" data-act="' + (v.watch ? "toPlay" : "toWatch") + '" data-pid="' + PID + '">' + (v.watch ? "🎭 Tôi vào chơi" : "👁 Tôi chỉ xem, không nhận vai") + '</button></div><p class="dim" style="font-size:12px">Ở danh sách người chơi: bấm 👁 để chuyển ai đó thành người xem (không nhận vai, thấy được mọi thứ), bấm ✕ để mời ra khỏi phòng.</p>') +
         '<div class="actions" style="margin-top:12px"><button class="btn primary" data-act="start" ' + (chk.ok ? "" : "disabled") + ">Bắt đầu ván chơi</button><span class='muted' style='font-size:13px'>" + esc(chk.ok ? "Mọi thứ đã sẵn sàng." : chk.why || "") + "</span></div>" +
