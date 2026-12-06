@@ -437,3 +437,15 @@ body.watching #chatform, body.watching #micBtn, body.watching #voicebar { displa
   .sroom { padding: 10px; } .sroom .seat { width: 18px; height: 18px; } .sroom .no { font-size: 16px; }
   .sanh-name { max-width: none; }
 }
+
+/* cột phải: danh sách người chơi tự cuộn, khung chat luôn còn chỗ đọc và ô gõ */
+@media (min-width: 921px) {
+  #side { height: calc(100vh - 100px); max-height: calc(100vh - 100px); overflow: hidden; }
+  #voicebar { flex: 0 0 auto; }
+  #players { flex: 0 1 auto; min-height: 90px; max-height: 38vh; overflow-y: auto; }
+  #chatbox { flex: 1 1 0; min-height: 220px; overflow: hidden; }
+  #chatlog { flex: 1 1 0; min-height: 0; }
+  #chatform { flex: 0 0 auto; flex-wrap: nowrap; }
+  #chatform select { max-width: 92px; }
+  #chatform input { min-width: 0; }
+}
