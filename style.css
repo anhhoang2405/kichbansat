@@ -386,3 +386,54 @@ body.watching #chatform, body.watching #micBtn, body.watching #voicebar { displa
 .case-picker{margin-bottom:14px}
 .case-pick{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .donate-top { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; }
+
+/* ---------- Sảnh chờ (phòng cố định + VIP) ---------- */
+.home-grid.solo { grid-template-columns: 1fr; max-width: 560px; margin: 0 auto; }
+.sanh { margin: 0 0 22px; text-align: left; }
+.sanh-hero { display: flex; align-items: center; gap: 20px; border: 1px solid var(--line); border-radius: 14px; padding: 22px 24px; background: linear-gradient(90deg, rgba(11,10,12,.93) 35%, rgba(11,10,12,.4)), var(--cover, none) center/cover, #000; }
+.sanh-hero .txt { flex: 1; min-width: 0; }
+.sanh-hero h2 { font-family: var(--serif); margin: 8px 0 6px; font-size: 30px; }
+.sanh .stats { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.sanh .stat { background: rgba(0,0,0,.45); border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; font-size: 13px; color: var(--muted); }
+.sanh .stat b { display: block; font-size: 20px; color: var(--text); }
+.lineup-t { font-size: 11px; letter-spacing: 2px; color: var(--blood); text-transform: uppercase; margin-bottom: 8px; text-align: center; }
+.lineup { display: flex; gap: 10px; }
+.sus { width: 92px; text-align: center; transform: rotate(var(--r)); }
+.sus .ph { height: 128px; border-radius: 8px; background: #222 center 20%/cover; border: 2px solid rgba(232,220,194,.75); box-shadow: 0 8px 22px rgba(0,0,0,.7), 0 0 0 4px rgba(11,10,12,.6); filter: sepia(.25) contrast(1.05); }
+.sus b { display: block; font-size: 12px; margin-top: 6px; color: var(--paper); line-height: 1.2; }
+.sus span { display: block; font-size: 10px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sanh-name { margin-top: 16px; display: flex; align-items: center; gap: 10px; max-width: 420px; }
+.sanh-name label { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.sanh-name .input.need { border-color: var(--blood); box-shadow: 0 0 0 3px rgba(179,36,47,.25); }
+.sanh h2.sec { font-family: var(--serif); font-size: 22px; margin: 26px 0 4px; display: flex; align-items: center; gap: 10px; }
+.sanh h2.sec .dim { font-size: 14px; font-family: var(--sans); }
+.sanh .sub { color: var(--muted); font-size: 13px; margin: 0 0 12px; }
+.sanh .crown { font-size: 11px; color: #1a1408; background: var(--gold); border-radius: 10px; padding: 2px 8px; font-weight: 600; font-family: var(--sans); }
+.sanh .filters { display: flex; gap: 6px; margin: 4px 0 12px; flex-wrap: wrap; }
+.sanh .chip { font-size: 12px; padding: 5px 11px; border-radius: 20px; border: 1px solid var(--line); color: var(--muted); background: none; }
+.sanh .chip.on { border-color: var(--gold); color: var(--gold); }
+.sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.sroom { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.sroom .hd { display: flex; justify-content: space-between; align-items: center; }
+.sroom .no { font-family: var(--serif); font-size: 18px; }
+.sroom .st { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: rgba(255,255,255,.06); color: var(--dim); }
+.sroom .st.wait { background: rgba(111,158,106,.18); color: #9fd19a; }
+.sroom .st.play, .sroom .st.full, .sroom .st.lock { background: rgba(179,36,47,.2); color: #ff8f97; }
+.sroom .seats { display: flex; gap: 5px; }
+.sroom .seat { width: 24px; height: 24px; border-radius: 50%; border: 1px dashed rgba(220,200,170,.3); }
+.sroom .seat.f { border: none; background: var(--gold); box-shadow: 0 0 0 2px rgba(201,164,92,.25); }
+.sroom.playing .seat.f { background: var(--blood); }
+.sroom .cnt { font-size: 13px; color: var(--muted); }
+.sroom .cnt b { color: var(--text); font-size: 15px; }
+.sroom .btn { width: 100%; justify-content: center; }
+.sroom.vip { border-color: rgba(201,164,92,.55); background: linear-gradient(160deg, rgba(60,45,20,.55), rgba(24,21,26,.9)); }
+.sroom.vip .no { color: var(--gold); }
+.sanh .note { margin-top: 14px; font-size: 13px; color: var(--muted); border-left: 3px solid var(--gold); padding: 6px 12px; background: rgba(201,164,92,.06); }
+@media (max-width: 760px) {
+  .sanh-hero { flex-direction: column; padding: 18px; }
+  .sanh-hero h2 { font-size: 24px; }
+  .lineup { gap: 6px; } .sus { width: 58px; } .sus .ph { height: 80px; } .sus span { display: none; }
+  .sgrid { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .sroom { padding: 10px; } .sroom .seat { width: 18px; height: 18px; } .sroom .no { font-size: 16px; }
+  .sanh-name { max-width: none; }
+}

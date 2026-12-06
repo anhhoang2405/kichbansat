@@ -95,7 +95,7 @@
   function unlock() { KbsAudio.init(); }
   function needName() {
     const n = $("#nameIn").value.trim();
-    if (!n) { $("#homeErr").textContent = "Nhập tên của bạn trước đã."; $("#nameIn").focus(); return null; }
+    if (!n) { $("#homeErr").textContent = "Nhập tên của bạn trước đã."; ($("#sanhName") && SLOTS ? $("#sanhName") : $("#nameIn")).focus(); return null; }
     store.set("kbs-name", n); return n;
   }
 
@@ -448,6 +448,8 @@
       watch: watch || undefined,
       create: create ? CASE : null,
       auth: create ? AUTH : null,
+      vip: store.sget("kbs-vip-" + code) || null,
+      onNeedVip(text) { try { client.close(); } catch (e) {} client = null; askVip(code, text, () => startClient(code, name, watch, create), () => { forgetRoom(); goHome(); }); },
       onNeedLogin(text) { store.del("kbs-gtok"); try { sessionStorage.removeItem("kbs-gtok"); } catch (e) {} try { client.close(); } catch (e) {} forgetRoom(); store.sset("kbs-rejected", text + " Bấm Tạo phòng lần nữa để đăng nhập."); goHome(); },
       onTaken() { try { client.close(); } catch (e) {} startClient(KbsNet.randomCode(), name, null, true); }, // mã ngẫu nhiên trùng phòng khác: lấy mã mới
       onStatus(s) {
@@ -1263,6 +1265,82 @@
   addEventListener("pageshow", onBack);
   addEventListener("online", onBack);
   addEventListener("pointerdown", keepAwake);
+  // ---------- Sảnh chờ: phòng cố định (slots.js) cho vụ có giới hạn phòng, phòng VIP cần mật khẩu ----------
+  const SLOTS = SERVER && window.KBS_SLOTS && window.KBS_SLOTS[CASE.id];
+  function askVip(code, msg, ok, cancel) {
+    const n = code.replace(/^\D+/, "");
+    const o = document.createElement("div"); o.className = "overlay"; o.style.zIndex = 9999;
+    o.innerHTML = '<div class="panel" style="padding:22px;max-width:380px;text-align:center"><p style="font-size:17px;margin-top:0">🔑 Vào <b style="color:var(--gold)">VIP ' + esc(n) + '</b></p>' +
+      '<p class="muted" style="font-size:13px;margin-top:0">Nhập mật khẩu phòng VIP</p>' +
+      '<input type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Mật khẩu" style="width:100%;font-size:18px;padding:10px;text-align:center;text-transform:uppercase">' +
+      '<p data-err style="min-height:20px;margin:8px 0;color:#ff7b7b;font-size:13px"></p><div class="actions" style="justify-content:center"><button class="btn" data-no>Thôi</button><button class="btn primary" data-yes>Vào phòng</button></div></div>';
+    const inp = o.querySelector("input"), err = o.querySelector("[data-err]");
+    if (msg && !/cần mật khẩu/.test(msg)) err.textContent = msg;
+    const go = () => { const v = inp.value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!v) { inp.focus(); return; } store.sset("kbs-vip-" + code, v); o.remove(); ok(); };
+    o.querySelector("[data-yes]").onclick = go; inp.onkeydown = (e) => { if (e.key === "Enter") go(); };
+    o.querySelector("[data-no]").onclick = () => { o.remove(); cancel && cancel(); };
+    document.body.appendChild(o); setTimeout(() => inp.focus(), 50);
+  }
+  let sanhSum = null, sanhFilter = "all";
+  function sanhRoom(code) {
+    const r = sanhSum && sanhSum.rooms.find((x) => x.code === code);
+    if (!r) return { code, st: "empty", n: 0, need: CASE.players };
+    const st = r.phase < 0 ? (r.open ? "wait" : r.locked ? "lock" : "full") : r.final ? "end" : "play";
+    return { code, st, n: r.phase < 0 ? r.seated : r.online, need: r.need, phaseName: r.phaseName };
+  }
+  function sanhCard(r, label, vip) {
+    const lbl = { empty: "Trống", wait: "Đang chờ", full: "Đủ người", lock: "Đã khóa", play: "Đang chơi", end: "Vừa chơi xong" }[r.st];
+    const seats = '<div class="seats">' + Array.from({ length: r.need }, (_, i) => '<span class="seat' + (i < r.n ? " f" : "") + '"></span>').join("") + "</div>";
+    const key = vip ? "🔑 " : "";
+    const btn = r.st === "empty" ? '<button class="btn small ' + (vip ? "gold" : "") + '" data-slot="' + r.code + '" data-new="1">' + key + "Mở phòng</button>"
+      : r.st === "wait" ? '<button class="btn small gold" data-slot="' + r.code + '">' + key + "Vào (" + (r.need - r.n) + " ghế trống)</button>"
+      : r.st === "play" ? '<button class="btn small" data-slot="' + r.code + '">' + key + "👁 Xem</button>"
+      : '<button class="btn small ghost" disabled>' + (r.st === "end" ? "Sắp trống" : lbl) + "</button>";
+    return '<div class="sroom' + (vip ? " vip" : "") + (r.st === "play" ? " playing" : "") + '"><div class="hd"><span class="no">' + label + '</span><span class="st ' + r.st + '">' + lbl + "</span></div>" + seats +
+      '<div class="cnt"><b>' + r.n + "/" + r.need + "</b> người" + (r.st === "play" && r.phaseName ? " · " + esc(r.phaseName) : "") + "</div>" + btn + "</div>";
+  }
+  function renderSanh() {
+    const el = $("#sanh"); if (!SLOTS || !el) return;
+    const free = SLOTS.free.map(sanhRoom), vip = SLOTS.vip.map((v) => sanhRoom(v.code)), all = free.concat(vip);
+    const cnt = (f) => all.filter(f).length;
+    const pass = (r) => sanhFilter === "all" || (sanhFilter === "seat" ? r.st === "wait" || r.st === "empty" : sanhFilter === "play" ? r.st === "play" : r.st === "empty");
+    const sus = CASE.characters.map((c, i) => '<div class="sus" style="--r:' + [-3, 2, -1, 3, -2, 1][i % 6] + 'deg"><div class="ph"' + (img("char-" + c.id) ? ' style="background-image:url(' + img("char-" + c.id) + ')"' : "") + "></div><b>" + esc(c.short) + "</b><span>" + esc(c.role.split(",")[0]) + "</span></div>").join("");
+    const html = '<div class="sanh-hero"' + (img("cover") ? ' style="--cover:url(' + img("cover") + ')"' : "") + '><div class="txt"><span class="tag">Sảnh chờ</span><h2>' + esc(CASE.title) + '</h2><div class="muted">' + CASE.players + " người chơi · ~" + CASE.minutes + " phút · Chọn một phòng còn ghế để vào, đủ người thì chủ phòng bắt đầu ván.</div>" +
+      '<div class="stats"><div class="stat"><b>' + (sanhSum ? sanhSum.online : "…") + '</b>người đang online</div><div class="stat"><b>' + cnt((r) => r.st === "play") + '</b>phòng đang chơi</div><div class="stat"><b>' + cnt((r) => r.st === "wait") + '</b>phòng đang chờ người</div><div class="stat"><b>' + cnt((r) => r.st === "empty") + "</b>phòng trống</div></div></div>" +
+      '<div class="lineup-w"><div class="lineup-t">' + CASE.characters.length + ' nghi phạm</div><div class="lineup">' + sus + "</div></div></div>" +
+      '<div class="sanh-name"><label for="sanhName">Tên của bạn</label><input id="sanhName" class="input" maxlength="24" placeholder="Ví dụ: Hoàng" autocomplete="nickname"></div>' +
+      (SLOTS.vip.length ? '<h2 class="sec">👑 Phòng VIP <span class="crown">CÓ MẬT KHẨU</span></h2><p class="sub">Dành cho nhóm đủ ' + CASE.players + ' người tự chơi riêng. Liên hệ để nhận mật khẩu phòng.</p><div class="sgrid">' + vip.map((r, i) => sanhCard(r, "VIP " + (i + 1), true)).join("") + "</div>" : "") +
+      '<h2 class="sec">🚪 Phòng thường <span class="dim">miễn phí</span></h2><div class="filters">' + [["all", "Tất cả"], ["seat", "Còn ghế"], ["play", "Đang chơi"], ["empty", "Trống"]].map(([k, t]) => '<button class="chip' + (sanhFilter === k ? " on" : "") + '" data-sfilter="' + k + '">' + t + "</button>").join("") + "</div>" +
+      '<div class="sgrid">' + free.map((r, i) => (pass(r) ? sanhCard(r, "Phòng " + (i + 1)) : "")).join("") + "</div>" +
+      '<div class="note">Mỗi phòng tối đa ' + CASE.players + ' người. Phòng đang chơi vẫn bấm <b>👁 Xem</b> được (nghe cả bàn, không nhận vai).</div>';
+    if (el._html === html) return;
+    const nm = document.activeElement && document.activeElement.id === "sanhName", val = $("#sanhName") ? $("#sanhName").value : $("#nameIn").value;
+    el._html = html; el.innerHTML = html;
+    const ni = $("#sanhName"); ni.value = val; ni.oninput = () => { $("#nameIn").value = ni.value; }; if (nm) { ni.focus(); ni.setSelectionRange(val.length, val.length); }
+  }
+  if (SLOTS) {
+    $("#sanh").hidden = false; $("#caseCard").hidden = true; $("#lobbyBox").hidden = true; $("#createBtn").hidden = true;
+    const orEl = document.querySelector(".join-box .or"); if (orEl) orEl.hidden = true;
+    $("#nameIn").parentElement.hidden = true; // tên nhập ở sảnh chờ, ô dưới chỉ để vào bằng mã phòng / link mời
+    document.querySelector(".join-box").insertAdjacentHTML("afterbegin", '<b style="font-size:14px">Có mã phòng hoặc được mời?</b>');
+    document.querySelector(".home-grid").classList.add("solo");
+    $("#nameIn").addEventListener("input", () => { const n = $("#sanhName"); if (n) n.value = $("#nameIn").value; });
+    renderSanh();
+    document.addEventListener("click", (e) => {
+      const f = e.target.closest("[data-sfilter]"); if (f) { sanhFilter = f.dataset.sfilter; renderSanh(); return; }
+      const b = e.target.closest("[data-slot]"); if (!b) return;
+      const code = b.dataset.slot, create = !!b.dataset.new, isVip = SLOTS.vip.some((v) => v.code === code);
+      const name = (($("#sanhName") || {}).value || "").trim() || $("#nameIn").value.trim();
+      if (!name) { $("#homeErr").textContent = ""; const ni = $("#sanhName"); ni.focus(); ni.classList.add("need"); ni.placeholder = "Nhập tên trước đã"; return; }
+      $("#nameIn").value = name; store.set("kbs-name", name);
+      unlock();
+      const go = () => {
+        if (create && window.KBS_GOOGLE_CLIENT_ID) googleLogin().then((tok) => { if (tok) { AUTH = tok; startClient(code, name, null, true); } });
+        else startClient(code, name, null, create);
+      };
+      if (isVip && !store.sget("kbs-vip-" + code)) askVip(code, "", go); else go();
+    });
+  }
   // ---------- Sảnh chung: số người truy cập, người đang chơi, phòng còn chỗ ----------
   let lobbyLast = "";
   function lobbyReport() {
@@ -1276,6 +1354,7 @@
     KbsLobby.update(r);
   }
   function renderLobby(sum) {
+    if (SLOTS) { sanhSum = sum; renderSanh(); }
     $("#lobbyStats").textContent = "🟢 " + sum.online + " người đang truy cập · 🎭 " + sum.playing + " người đang chơi · " + sum.rooms.filter((r) => r.phase >= 0 && !r.final).length + " ván đang diễn ra";
     // mọi phòng đang mở: phòng còn chỗ lên đầu và bấm vào được, phòng đang chơi/đầy/khóa chỉ hiện trạng thái
     const rank = (r) => (r.open ? 0 : r.phase < 0 ? 1 : r.final ? 3 : 2);

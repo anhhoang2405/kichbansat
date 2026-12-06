@@ -98,6 +98,34 @@ const BANNED_FILE = path.join(DATA_DIR, "banned.json");
 function bannedAccounts() { try { return JSON.parse(fs.readFileSync(BANNED_FILE, "utf8")); } catch (e) { return {}; } }
 function banAccount(acc) { const b = bannedAccounts(); b[acc.sub] = { email: acc.email, at: new Date().toISOString() }; fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(BANNED_FILE, JSON.stringify(b)); }
 
+// ================= SẢNH CHỜ: phòng cố định (slots.js) =================
+// Vụ có mục trong slots.js chỉ chơi ở các mã phòng đó; phòng VIP cần mật khẩu (so với băm scrypt) mới vào được.
+let slotCfg = { v: {}, at: 0 };
+function slots() {
+  if (Date.now() - slotCfg.at < 30e3) return slotCfg.v;
+  let v = slotCfg.v;
+  try { const m = fs.readFileSync(path.join(ROOT, "slots.js"), "utf8").match(/KBS_SLOTS\s*=\s*(\{[\s\S]*\})\s*;/); v = m ? JSON.parse(m[1]) : {}; } catch (e) {}
+  slotCfg = { v, at: Date.now() }; return v;
+}
+function slotOf(code) {
+  const all = slots();
+  for (const id of Object.keys(all)) {
+    const S = all[id];
+    if ((S.free || []).includes(code)) return { caseId: id, vip: null };
+    const v = (S.vip || []).find((x) => x.code === code); if (v) return { caseId: id, vip: v };
+  }
+  return null;
+}
+function vipOk(ws, v, pass) {
+  if (blocked(ws.ip)) return "blocked";
+  const p = String(pass || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
+  if (p) {
+    const h = crypto.scryptSync(p, Buffer.from(v.salt, "base64"), 32, { N: 16384, r: 8, p: 1 });
+    if (crypto.timingSafeEqual(h, Buffer.from(v.hash, "base64"))) return "ok";
+  }
+  failed(ws.ip); return "bad";
+}
+
 const rooms = new Map(); // code -> Room
 const creates = new Map(); // ip -> [thời điểm tạo phòng]
 const sockets = new Set();
@@ -159,17 +187,28 @@ async function onHello(ws, msg) {
   const pid = String(msg.pid || "").slice(0, 40), pname = String(msg.name || "").slice(0, 24);
   if (!code || !pid) return sendWs(ws, { t: "rejected", text: "Thiếu mã phòng." });
   let room = rooms.get(code);
+  const slot = slotOf(code);
+  if (slot && room && room.onlineOthers() === 0 && Date.now() - room.aloneSince > 20000 && (room.engine.s.phase < 0 || (room.engine.phaseDef() || {}).final)) { closeRoom(room); room = null; } // phòng cố định bỏ trống: dọn để mở ván mới
+  if (slot && slot.vip && !msg.watch && !(room && (room.engine.s.players[pid] || room.engine.isWatcher(pid)))) {
+    const ck = vipOk(ws, slot.vip, msg.vip);
+    if (ck !== "ok") return sendWs(ws, { t: "needVip", text: ck === "blocked" ? BLOCKED_TEXT : msg.vip ? "Sai mật khẩu phòng VIP." : "Phòng VIP cần mật khẩu." });
+  }
+  let account = null;
   if (!room) {
     if (!msg.create) return sendWs(ws, { t: "rejected", text: "Không tìm thấy phòng " + code + ". Kiểm tra lại mã, hoặc phòng đã đóng." });
     const c = msg.create;
     if (!c || typeof c !== "object" || !c.id || !Array.isArray(c.phases) || !Array.isArray(c.characters) || !c.cards) return sendWs(ws, { t: "rejected", text: "Dữ liệu vụ án không hợp lệ." });
     if (JSON.stringify(c).length > MAX_CASE_BYTES) return sendWs(ws, { t: "rejected", text: "Vụ án quá lớn." });
-    let account = null;
+    if (slot ? slot.caseId !== c.id : slots()[c.id]) return sendWs(ws, { t: "rejected", text: "Vụ án này chỉ chơi ở các phòng có sẵn trong sảnh chờ. Tải lại trang rồi chọn phòng nhé." });
     if (googleClientId()) { // bắt người tạo phòng đăng nhập Google
       try { account = await verifyGoogle(msg.auth); } catch (e) { return sendWs(ws, { t: "needLogin", text: "Cần đăng nhập Google để tạo phòng." }); }
       if (bannedAccounts()[account.sub]) return sendWs(ws, { t: "rejected", text: "Tài khoản này đã bị chặn tạo phòng." });
-      if (rooms.has(code)) return sendWs(ws, { t: "taken" });
+      if (rooms.has(code) && !slot) return sendWs(ws, { t: "taken" });
     }
+  }
+  if (!room && rooms.has(code)) room = rooms.get(code); // phòng cố định vừa được người khác mở trong lúc chờ đăng nhập
+  if (!room) {
+    const c = msg.create;
     if (rooms.size >= LIMIT.rooms) return sendWs(ws, { t: "rejected", text: "Máy chủ đang quá nhiều phòng, thử lại sau ít phút." });
     const now = Date.now(), cr = (creates.get(ws.ip) || []).filter((t) => now - t < 3600e3);
     if (cr.length >= LIMIT.createPerHour) return sendWs(ws, { t: "rejected", text: "Bạn tạo quá nhiều phòng trong 1 giờ, thử lại sau." });
@@ -178,7 +217,7 @@ async function onHello(ws, msg) {
     if (account) room.engine.s.owner = account; // tài khoản Google của người tạo phòng (chỉ trang quản lý thấy)
     rooms.set(code, room);
     log("tạo phòng " + code + " (" + c.id + ")");
-  } else if (msg.create && room.engine.s.hostPid !== pid && !room.engine.s.players[pid] && !room.engine.isWatcher(pid)) {
+  } else if (msg.create && !slot && room.engine.s.hostPid !== pid && !room.engine.s.players[pid] && !room.engine.isWatcher(pid)) {
     return sendWs(ws, { t: "taken" }); // mã ngẫu nhiên bị trùng: trình duyệt tự lấy mã khác
   }
   const e = room.engine;
@@ -302,7 +341,7 @@ function lobbySummary() {
     const e = r.engine, s = e.s, ph = e.phaseDef();
     const online = s.order.filter((x) => s.players[x].online).length + (e.isWatcher(s.hostPid) && s.watchers[s.hostPid].online ? 1 : 0);
     return { code: s.code, caseId: r.caseData.id, title: r.caseData.title, phase: s.phase, phaseName: ph ? ph.name : "Phòng chờ", seated: s.order.length, need: r.caseData.players, online, locked: !!s.locked, final: !!(ph && ph.final) };
-  }).filter((r) => r.online > 0);
+  }).filter((r) => r.online > 0 || (slotOf(r.code) && r.phase >= 0 && !r.final));
   return {
     online: people.size,
     playing: list.reduce((n, r) => n + (r.phase >= 0 && !r.final ? r.online : 0), 0),
