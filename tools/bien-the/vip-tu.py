@@ -1,4 +1,4 @@
-# Bản "Hồ sơ mở lại" cho cả 4 phòng VIP (HSVIP1-4): cùng nhân vật và bí mật gốc, nhưng đêm án mạng viết lại hoàn toàn.
+# Bản "Hồ sơ mở lại" chỉ cho phòng VIP 1 (HSVIP1; VIP 2-4 chơi bản gốc): cùng nhân vật và bí mật gốc, nhưng đêm án mạng viết lại hoàn toàn.
 # Ông Thịnh chết ở NHÀ KHO sau bếp vì thuốc trừ sâu Wofatox trong bình rượu sâm uống mỗi tối. Hung thủ: chú Tư. Không có trò đồng hồ.
 import sys, os; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from chung import *
@@ -208,7 +208,7 @@ solution = {
 }
 
 ex["narration"] = N
-save("VIP", dict(ex, **{"rooms": ["HSVIP1", "HSVIP2", "HSVIP3", "HSVIP4"], "intro": intro,
+save("VIP", dict(ex, **{"rooms": ["HSVIP1"], "intro": intro,
   "hints": ["Bác sĩ Hiền nói đột quỵ. Đột quỵ có làm con ngươi co lại và sùi bọt mép không?", "Chiếc chén và chiếc bình trên kệ có cùng một mùi không?"],
   "locations": {"r1": ["Nhà kho", "Thư phòng", "Hành lang đông", "Vườn", "Phòng khách", "Bếp"], "r2": ["Thư phòng", "Phòng Quân", "Phòng Lan", "Phòng Hiền", "Phòng Diệp", "Phòng Tư"]},
   "mapDetailCard": "V2-08",

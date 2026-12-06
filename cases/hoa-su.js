@@ -981,10 +981,7 @@ window.KBS_CASES["hoa-su"] = {
   ]
  },
  "variantOf": {
-  "HSVIP1": "VIP",
-  "HSVIP2": "VIP",
-  "HSVIP3": "VIP",
-  "HSVIP4": "VIP"
+  "HSVIP1": "VIP"
  },
  "variants": {
   "VIP": {
