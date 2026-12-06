@@ -15,12 +15,19 @@
   };
   const CHAR = { NV1: [MALE, "-4%", "+0%"], NV2: [FEMALE, "-6%", "-3%"], NV3: [MALE, "-10%", "-9%"], NV4: [FEMALE, "-4%", "+3%"], NV5: [MALE, "-10%", "-7%"] };
 
+  // ?bien=VIP: chỉ thu các câu riêng của bản biến thể (phòng VIP), các câu chung dùng lại file cũ
+  const BIEN = new URLSearchParams(location.search).get("bien");
+  if (BIEN && CASE.variants && CASE.variants[BIEN]) Object.assign(CASE, CASE.variants[BIEN]);
   function jobs() {
-    const J = [];
+    if (BIEN) return jobsAll().filter((j) => j.id && j.id.toUpperCase().startsWith(BIEN.toUpperCase() + "-") && j.group !== "story");
+    return jobsAll();
+  }
+  function jobsAll() {
+    const J = [], HP = BIEN ? BIEN + "-" : "";
     const narr = (id, text, mood) => J.push({ id, text, voice: MALE, mood: mood || "calm" });
     Object.keys(CASE.narration).forEach((k) => CASE.narration[k].forEach((l) => { if (l.say) narr(l.audio, l.say, l.mood); }));
     CASE.solution.epilogue.forEach((e) => narr(e.audio, e.say, e.mood));
-    CASE.hints.forEach((h, i) => narr("hint-" + i, "Quản trò gợi ý. " + h, "whisper"));
+    CASE.hints.forEach((h, i) => narr(HP + "hint-" + i, "Quản trò gợi ý. " + h, "whisper"));
     CASE.characters.forEach((c) => {
       narr("call-intros-" + c.id, "Mời " + c.name + ". Hãy tự giới thiệu, và khai mình đã ở đâu.", "tense");
       narr("call-final-" + c.id, "Mời " + c.name + ". Một phút, để nói kết luận của mình.", "tense");

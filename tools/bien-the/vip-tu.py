@@ -163,6 +163,7 @@ say("intro-14", "Ông Thịnh nằm gục trên nền gạch nhà kho, cạnh k�
 say("intro-15", "Bác sĩ Hiền khám dưới ánh nến, rồi nói: đột quỵ. Rượu với thuốc ngủ, ở tuổi ông, không qua khỏi.")
 say("search1-0", "Bác sĩ Hiền nói ông Thịnh chết vì đột quỵ. Có ai tin không?")
 say("search1-2", "Thi thể. Kệ rượu. Và chiếc chén lăn dưới gầm kệ. Thẻ hiện trường đã được mở cho cả bàn.")
+say("search1-1", "Công an sẽ tới khi trời sáng. Trước đó, các người có thể khám xét căn nhà. Ba điều đầu tiên, ai bước vào nhà kho cũng thấy.")
 say("search1-3", "Mỗi người được lục soát hai lần, ở nhà kho, thư phòng, hành lang đông, ngoài vườn, phòng khách hoặc nhà bếp.")
 say("search2-0", "Gần một giờ sáng. Mọi người quyết định đưa thi thể ông Thịnh lên sofa cho tử tế.")
 say("search2-1", "Và khi đó, từ túi áo ông, có một thứ rơi ra.")

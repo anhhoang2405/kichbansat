@@ -305,7 +305,7 @@
     if (s.hintVotes.length >= need) {
       const hi = s.hintsGiven++, h = this.c.hints[hi]; s.hintVotes = [];
       this.log("Gợi ý của quản trò: " + h, { kind: "hint" });
-      this.emit({ to: null, kind: "say", text: "Quản trò gợi ý. " + h, sfx: "sting", audio: "hint-" + hi, mood: "whisper" });
+      this.emit({ to: null, kind: "say", text: "Quản trò gợi ý. " + h, sfx: "sting", audio: (this.c.__variant ? this.c.__variant + "-" : "") + "hint-" + hi, mood: "whisper" });
     }
   };
 
