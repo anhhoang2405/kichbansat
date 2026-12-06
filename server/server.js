@@ -120,12 +120,14 @@ function slotOf(code) {
 const VIP_FILE = path.join(DATA_DIR, "vip.json");
 function vipData() { try { return JSON.parse(fs.readFileSync(VIP_FILE, "utf8")); } catch (e) { return {}; } }
 function vipSave(d) { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(VIP_FILE, JSON.stringify(d), { mode: 0o600 }); }
-function vipNewPass(code) {
+function vipNewPass(code, custom) {
   const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let p = "";
-  for (let i = 0; i < 8; i++) p += A[crypto.randomInt(A.length)];
+  // quản lý tự đặt: chỉ giữ chữ không dấu và số, không phân biệt hoa thường (giống lúc kiểm tra)
+  if (custom) p = String(custom).toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
+  else for (let i = 0; i < 8; i++) p += A[crypto.randomInt(A.length)];
   const salt = crypto.randomBytes(16), hash = crypto.scryptSync(p, salt, 32, { N: 16384, r: 8, p: 1 });
   const d = vipData(); d[code] = Object.assign({}, d[code], { salt: salt.toString("base64"), hash: hash.toString("base64"), passAt: new Date().toISOString() }); vipSave(d);
-  return p.slice(0, 4) + "-" + p.slice(4);
+  return custom ? p : p.slice(0, 4) + "-" + p.slice(4);
 }
 // thông tin phòng cố định cho trang quản lý (không gửi mã băm)
 function slotsForAdmin() {
@@ -403,7 +405,13 @@ function onMessage(ws, msg) {
     case "vipPass": { // quản lý đổi mật khẩu một phòng VIP: trả mật khẩu mới một lần, mật khẩu cũ hết tác dụng
       if (!ws.isAdmin) return;
       const sl = slotOf(String(msg.code || "")); if (!sl || !sl.vip) return sendWs(ws, { t: "vipPass", code: msg.code, err: "Không phải phòng VIP." });
-      let pass; try { pass = vipNewPass(sl.vip.code); } catch (e) { return sendWs(ws, { t: "vipPass", code: msg.code, err: "Máy chủ không lưu được mật khẩu mới." }); }
+      const custom = msg.pass ? String(msg.pass) : "";
+      if (custom) {
+        const n = custom.toUpperCase().replace(/[^A-Z0-9]/g, "");
+        if (/[^A-Za-z0-9\s-]/.test(custom)) return sendWs(ws, { t: "vipPass", code: msg.code, err: "Mật khẩu chỉ dùng chữ không dấu và số." });
+        if (n.length < 4 || n.length > 40) return sendWs(ws, { t: "vipPass", code: msg.code, err: "Mật khẩu phải có từ 4 đến 40 chữ/số." });
+      }
+      let pass; try { pass = vipNewPass(sl.vip.code, custom); } catch (e) { return sendWs(ws, { t: "vipPass", code: msg.code, err: "Máy chủ không lưu được mật khẩu mới." }); }
       log("đổi mật khẩu " + sl.vip.code);
       sendWs(ws, { t: "vipPass", code: sl.vip.code, pass });
       return adminBroadcast({ t: "slots", slots: slotsForAdmin() });

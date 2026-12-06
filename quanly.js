@@ -199,7 +199,9 @@
         '<textarea class="input" rows="3" maxlength="500" data-note="' + C + '" placeholder="Ghi chú: ai đã trả tiền, lúc nào, nhóm mấy người…" style="width:100%;resize:vertical">' + esc(v.note || "") + "</textarea>" +
         '<div class="row2" style="align-items:center;margin-top:6px"><span class="hint" style="flex:1;margin:0">' + (v.noteAt ? "Ghi lúc " + esc(when(v.noteAt)) : "Chưa có ghi chú") + '</span><button class="btn small" data-a="saveNote">💾 Lưu ghi chú</button></div>' +
         (newPass[code] ? '<div class="newpass">' + esc(newPass[code]) + '</div><div class="row2"><button class="btn small gold" data-a="copyPass" style="flex:1;justify-content:center">📋 Chép mật khẩu</button></div><p class="hint">Gửi mật khẩu này cho nhóm vừa trả tiền. Mật khẩu cũ đã hết tác dụng. Người đang ở trong phòng không bị ảnh hưởng.</p>' : "") +
-        '<div class="row2" style="margin-top:8px"><button class="btn small primary" data-a="vipPass" style="flex:1;justify-content:center">🔁 Đổi mật khẩu VIP</button></div>' +
+        '<div class="row2" style="margin-top:8px"><input class="input" data-vp="' + C + '" maxlength="40" autocomplete="off" placeholder="Mật khẩu tự đặt (để trống = tạo ngẫu nhiên)" style="flex:1"></div>' +
+        '<div class="row2" style="margin-top:6px"><button class="btn small primary" data-a="vipPass" style="flex:1;justify-content:center">🔁 Đổi mật khẩu VIP</button></div>' +
+        '<p class="hint">Tự đặt: chỉ dùng chữ không dấu và số, ít nhất 4 ký tự, không phân biệt hoa thường.</p>' +
         '<p class="hint">' + (v.passAt ? "Đổi lần cuối: " + esc(when(v.passAt)) + ". " : "") + "Đổi sau mỗi nhóm để nhóm cũ không vào lại được.</p></div>";
     }
     const f = document.activeElement, typing = f && box.contains(f) && /INPUT|TEXTAREA/.test(f.tagName);
@@ -215,8 +217,12 @@
     const r = rooms[code];
     if (a === "vipPass") {
       if (!sock) { alert("Cần máy chủ để đổi mật khẩu VIP."); return; }
-      if (!confirm("Tạo mật khẩu mới cho phòng này? Mật khẩu cũ sẽ hết tác dụng ngay.")) return;
-      if (!sock.send({ t: "vipPass", code })) alert("Đang mất kết nối với máy chủ, thử lại sau."); return;
+      const inp = document.querySelector('[data-vp="' + code + '"]'), mine = inp ? inp.value.trim() : "";
+      if (mine && /[^A-Za-z0-9\s-]/.test(mine)) { alert("Mật khẩu chỉ dùng chữ không dấu và số."); return; }
+      if (mine && mine.replace(/[^A-Za-z0-9]/g, "").length < 4) { alert("Mật khẩu phải có ít nhất 4 chữ/số."); return; }
+      if (!confirm((mine ? "Đặt mật khẩu \"" + mine + "\" cho phòng này?" : "Tạo mật khẩu ngẫu nhiên cho phòng này?") + " Mật khẩu cũ sẽ hết tác dụng ngay.")) return;
+      if (inp) inp.value = "";
+      if (!sock.send({ t: "vipPass", code, pass: mine || undefined })) alert("Đang mất kết nối với máy chủ, thử lại sau."); return;
     }
     if (a === "copyPass") { const p = newPass[code]; if (navigator.clipboard) navigator.clipboard.writeText(p).then(() => log("Đã chép mật khẩu " + code + ".")); return; }
     if (a === "saveNote") {
