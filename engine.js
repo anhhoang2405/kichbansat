@@ -334,7 +334,7 @@
     const rows = seated.map((pid) => {
       const p = s.players[pid], ch = c.characters.find((x) => x.id === p.charId), v = s.votes[pid] || null;
       const items = [];
-      if (!ch.culprit) {
+      if (!ch.culprit && !ch.accomplice) { // đồng phạm không được điểm khi chỉ đúng hung thủ
         const sc = c.scoring.innocent;
         items.push({ text: "Chỉ đúng hung thủ", pts: sc.culprit, ok: !!v && v.culprit === culpritId });
         items.push({ text: c.ballot.time.scoreText || "Đúng câu hỏi thời điểm", pts: sc.time, ok: !!v && v.time === c.ballot.time.answer });
