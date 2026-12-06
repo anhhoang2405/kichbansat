@@ -180,6 +180,7 @@
       h += '<div class="ctl">' +
         (playing ? '<button class="btn small" data-a="pause">' + (i.paused ? "▶ Chạy tiếp" : "⏸ Tạm dừng") + '</button><button class="btn small" data-a="add">➕ Thêm 5 phút</button><button class="btn small" data-a="next">⏭ Sang vòng tiếp</button>' : "") +
         '<button class="btn small ghost" data-a="lock">' + (i.locked ? "🔓 Mở khóa" : "🔒 Khóa phòng") + "</button>" +
+        (i.phase < 0 && i.ver >= 2 ? '<button class="btn small ' + (i.missingOk ? "gold" : "ghost") + '" data-a="missing" title="Cho phòng này bắt đầu khi chưa đủ người, để thử kịch bản">' + (i.missingOk ? "🧪 Đang cho chơi thiếu người (bấm để tắt)" : "🧪 Cho chơi thiếu người") + "</button>" : "") +
         '<a class="btn small primary" target="_blank" rel="noopener" href="' + esc(roomLink(code)) + '">👁 Vào xem bí mật</a>' +
         '<button class="btn small ghost danger" data-a="close">❌ Đóng phòng</button></div>';
       h += '<div class="blk"><b>NGƯỜI CHƠI (' + i.players.length + ")</b>" + (i.players.length ? i.players.map((p) => '<div class="prow' + (p.online ? "" : " off") + '"><span class="dot"></span><div class="nm">' + (p.host ? "👑 " : "") + esc(p.name) + "<small>" + (p.char ? esc(p.char) : "chưa chọn vai") + (p.online ? "" : " · rớt mạng") + "</small></div>" +
@@ -235,6 +236,7 @@
     else if (a === "add") cmd(code, { t: "add" });
     else if (a === "next") { if (confirm("Chuyển phòng " + code + " sang vòng tiếp theo?")) cmd(code, { t: "next" }); }
     else if (a === "lock") cmd(code, { t: "lock", on: !r.info.locked });
+    else if (a === "missing") cmd(code, { t: "allowMissing", on: !r.info.missingOk });
     else if (a === "close") { if (confirm("Đóng hẳn phòng " + code + "? Mọi người trong phòng sẽ bị đưa về trang chủ, ván đang chơi mất luôn.")) closeRoom(code); }
     else if (a === "banOwner") { if (confirm("Chặn tài khoản " + b.dataset.n + "? Tài khoản này sẽ không tạo phòng được nữa, phòng " + code + " bị đóng.")) cmd(code, { t: "banOwner" }); }
     else if (a === "kickW") { if (confirm("Mời người xem " + b.dataset.n + " ra khỏi phòng " + code + "? Máy đó sẽ không vào lại được phòng này.")) cmd(code, { t: "kickW", pid: b.dataset.p }); }
