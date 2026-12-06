@@ -438,7 +438,7 @@ window.KBS_CASES["hoa-su"] = {
     "star": false,
     "loc": "Phòng Diệp",
     "title": "Ảnh và giấy tờ",
-    "text": "Ảnh một người đàn ông mặc áo công nhân Thịnh Phát, mặt sau ghi \"Ba — Cầu Đất 1988\". Giấy khai sinh: Nguyễn Ngọc Diệp, cha Nguyễn Văn Bảy, mẹ Tô Thị Hạnh. Sổ tay ghi \"1 9 8 ?\". Đèn pin và đôi găng tay vải để sẵn. Trên lưng ghế vắt một chiếc áo len cardigan màu kem cỡ nhỏ, cúc sừng 2 lỗ, đủ cả năm cúc, khô và sạch. Dưới gầm giường lại có thêm một chiếc áo len cardigan màu kem khác, cỡ lớn kiểu đàn ông, bị cuộn tròn: thiếu cúc thứ ba từ trên xuống, các cúc còn lại bằng sừng, 2 lỗ. Vạt phải có vết nâu sẫm đã bị chà nước.",
+    "text": "Ảnh một người đàn ông mặc áo công nhân Thịnh Phát, mặt sau ghi \"Ba — Cầu Đất 1988\". Giấy khai sinh: Nguyễn Ngọc Diệp, cha Nguyễn Văn Bảy, mẹ Tô Thị Hạnh. Sổ tay ghi \"1 9 8 ?\". Đèn pin và đôi găng tay vải để sẵn. Trên lưng ghế vắt một chiếc áo len cardigan màu kem cỡ nhỏ, cúc sừng 2 lỗ, đủ cả năm cúc, khô và sạch. Dưới gầm giường lại có thêm một chiếc áo len cardigan màu kem khác, cỡ lớn kiểu đàn ông, bị cuộn tròn: thiếu cúc thứ ba từ trên xuống, các cúc còn lại bằng sừng, 2 lỗ. Vạt phải có vết nâu sẫm đã bị chà nước. Trong cổ áo có thêu một chữ D nhỏ bằng chỉ nâu.",
     "kind": "Then chốt",
     "gm": "Diệp là con ông Bảy và định mở két, nhưng không phải hung thủ. Áo của Diệp là chiếc cỡ nhỏ còn đủ cúc. Chiếc cỡ lớn thiếu cúc là áo Hiền, bị ném vào đây sau 23:30 để đổ tội cho Diệp. Khớp với cúc ở T-01."
    },
