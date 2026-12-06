@@ -101,6 +101,7 @@
     const u = new URL("index.html", location.href);
     u.searchParams.set("room", code); u.searchParams.set("xem", KEY);
     if (sig) u.searchParams.set("signal", sig);
+    if (Q.get("server")) u.searchParams.set("server", Q.get("server")); // chạy thử với máy chủ khác
     return u.toString();
   }
 

@@ -1248,6 +1248,7 @@
     const hs = store.get("kbs-host-" + code, null);
     if (!SERVER && hs && (store.sget("kbs-hostroom") === code || hs.hostPid === PID)) { resumeHost(code); return; }
     const name = store.get("kbs-name", "");
+    if (WATCH) { const n = name || "Quản lý"; store.set("kbs-name", n); unlock(); startClient(code, n, WATCH); return; } // từ trang quản lý bấm Vào xem: vào thẳng phòng
     if (store.sget("kbs-room") === code && name) startClient(code, name, WATCH);
   })();
   // điện thoại: giữ màn hình sáng khi đang trong phòng, quay lại trang thì nối lại ngay
