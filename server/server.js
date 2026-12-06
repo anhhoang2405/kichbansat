@@ -174,6 +174,9 @@ Room.prototype.reject = function (pid, text) {
   delete this.conns[pid]; ws.room = null;
   setTimeout(() => { try { ws.close(); } catch (e) {} }, 500);
 };
+const VIP_WATCH_MAX = 2;
+// người xem thường (không tính quản lý xem bí mật và chủ phòng đang xem)
+Room.prototype.watchCount = function () { const s = this.engine.s; return Object.values(s.watchers || {}).filter((w) => !w.secret && w.pid !== s.hostPid).length; };
 Room.prototype.onlineOthers = function () {
   const s = this.engine.s;
   return s.order.filter((x) => s.players[x].online).length + Object.values(s.watchers || {}).filter((w) => w.online && !w.secret).length;
@@ -258,6 +261,11 @@ async function onHello(ws, msg) {
     const oldPid = e.s.order.find((q) => e.s.players[q] && norm(e.s.players[q].name) === norm(pname) && !(e.s.banned || {})[q]);
     if (oldPid && !room.conns[oldPid]) return sendWs(ws, { t: "adopt", pid: oldPid });
     if (oldPid) return sendWs(ws, { t: "rejected", text: "Tên này đang có người dùng trong ván. Nếu đó là bạn trên máy khác, hãy tắt trang ở máy cũ rồi vào lại sau 15 giây." });
+  }
+  // ván đang chơi, người mới chỉ vào xem được: tắt với mọi phòng, riêng phòng VIP cho tối đa 2 người xem (đã qua mật khẩu ở trên)
+  if (e.s.phase >= 0 && !e.s.players[pid] && !e.isWatcher(pid)) {
+    if (!(slot && slot.vip)) return sendWs(ws, { t: "rejected", text: "Phòng " + code + " đang chơi, không nhận người xem. Chọn phòng khác còn ghế nhé." });
+    if (room.watchCount() >= VIP_WATCH_MAX) return sendWs(ws, { t: "rejected", text: "Phòng VIP này đã đủ " + VIP_WATCH_MAX + " người xem." });
   }
   const r = e.join(pid, pname);
   if (!r.ok) return sendWs(ws, { t: "rejected", text: r.err + (e.s.phase >= 0 ? " Nếu bạn là người chơi bị rớt, hãy nhập đúng tên cũ." : "") });
@@ -358,7 +366,7 @@ function lobbySummary() {
   const list = [...rooms.values()].map((r) => {
     const e = r.engine, s = e.s, ph = e.phaseDef();
     const online = s.order.filter((x) => s.players[x].online).length + (e.isWatcher(s.hostPid) && s.watchers[s.hostPid].online ? 1 : 0);
-    return { code: s.code, caseId: r.caseData.id, title: r.caseData.title, phase: s.phase, phaseName: ph ? ph.name : "Phòng chờ", seated: s.order.length, need: r.caseData.players, online, locked: !!s.locked, final: !!(ph && ph.final) };
+    return { code: s.code, caseId: r.caseData.id, title: r.caseData.title, watchers: r.watchCount(), phase: s.phase, phaseName: ph ? ph.name : "Phòng chờ", seated: s.order.length, need: r.caseData.players, online, locked: !!s.locked, final: !!(ph && ph.final) };
   }).filter((r) => r.online > 0 || (slotOf(r.code) && r.phase >= 0 && !r.final));
   return {
     online: people.size,
@@ -411,6 +419,13 @@ function onMessage(ws, msg) {
       const room = rooms.get(String(msg.code || "")); if (!room) return sendWs(ws, { t: "closed", code: msg.code });
       const c = Object.assign({}, msg.cmd || {}, { admin: true });
       if (c.t === "close") { closeRoom(room, "Quản lý đã đóng phòng " + room.code + "."); return; }
+      if (c.t === "kickW") { // mời người xem ra khỏi phòng
+        const s = room.engine.s, w = s.watchers && s.watchers[c.pid]; if (!w || w.secret || c.pid === s.hostPid) return;
+        delete s.watchers[c.pid]; (s.banned = s.banned || {})[c.pid] = 1;
+        room.reject(c.pid, "Quản lý đã mời bạn ra khỏi phòng này.");
+        room.engine.log(w.name + " (người xem) đã bị mời ra khỏi phòng.");
+        room.sync(); return;
+      }
       if (c.t === "banOwner") { // chặn tài khoản Google đã tạo phòng này, rồi đóng phòng
         const o = room.engine.s.owner; if (!o) return;
         try { banAccount(o); } catch (e) {}

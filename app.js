@@ -1287,7 +1287,7 @@
     const r = sanhSum && sanhSum.rooms.find((x) => x.code === code);
     if (!r) return { code, st: "empty", n: 0, need: CASE.players };
     const st = r.phase < 0 ? (r.open ? "wait" : r.locked ? "lock" : "full") : r.final ? "end" : "play";
-    return { code, st, n: r.phase < 0 ? r.seated : r.online, need: r.need, phaseName: r.phaseName };
+    return { code, st, n: r.phase < 0 ? r.seated : r.online, need: r.need, phaseName: r.phaseName, watchers: r.watchers || 0 };
   }
   function sanhCard(r, label, vip) {
     const lbl = { empty: "Trống", wait: "Đang chờ", full: "Đủ người", lock: "Đã khóa", play: "Đang chơi", end: "Vừa chơi xong" }[r.st];
@@ -1295,7 +1295,8 @@
     const key = vip ? "🔑 " : "";
     const btn = r.st === "empty" ? '<button class="btn small ' + (vip ? "gold" : "") + '" data-slot="' + r.code + '" data-new="1">' + key + "Mở phòng</button>"
       : r.st === "wait" ? '<button class="btn small gold" data-slot="' + r.code + '">' + key + "Vào (" + (r.need - r.n) + " ghế trống)</button>"
-      : r.st === "play" ? '<button class="btn small" data-slot="' + r.code + '">' + key + "👁 Xem</button>"
+      : r.st === "play" && vip && r.watchers < 2 ? '<button class="btn small" data-slot="' + r.code + '">' + key + "👁 Xem (" + r.watchers + "/2)</button>"
+      : r.st === "play" ? '<button class="btn small ghost" disabled>' + (vip ? "Đủ 2 người xem" : "Đang chơi") + "</button>"
       : '<button class="btn small ghost" disabled>' + (r.st === "end" ? "Sắp trống" : lbl) + "</button>";
     return '<div class="sroom' + (vip ? " vip" : "") + (r.st === "play" ? " playing" : "") + '"><div class="hd"><span class="no">' + label + '</span><span class="st ' + r.st + '">' + lbl + "</span></div>" + seats +
       '<div class="cnt"><b>' + r.n + "/" + r.need + "</b> người" + (r.st === "play" && r.phaseName ? " · " + esc(r.phaseName) : "") + "</div>" + btn + "</div>";
@@ -1313,7 +1314,7 @@
       (SLOTS.vip.length ? '<h2 class="sec">👑 Phòng VIP <span class="crown">CÓ MẬT KHẨU</span></h2><p class="sub">Dành cho nhóm đủ ' + CASE.players + ' người tự chơi riêng' + (SLOTS.price ? ' · <b style="color:var(--gold)">' + esc(SLOTS.price) + "</b>" : "") + '. Liên hệ để nhận mật khẩu phòng.</p><div class="sgrid">' + vip.map((r, i) => sanhCard(r, "VIP " + (i + 1), true)).join("") + "</div>" : "") +
       '<h2 class="sec">🚪 Phòng thường <span class="dim">miễn phí</span></h2><div class="filters">' + [["all", "Tất cả"], ["seat", "Còn ghế"], ["play", "Đang chơi"], ["empty", "Trống"]].map(([k, t]) => '<button class="chip' + (sanhFilter === k ? " on" : "") + '" data-sfilter="' + k + '">' + t + "</button>").join("") + "</div>" +
       '<div class="sgrid">' + free.map((r, i) => (pass(r) ? sanhCard(r, "Phòng " + (i + 1)) : "")).join("") + "</div>" +
-      '<div class="note">Mỗi phòng tối đa ' + CASE.players + ' người. Phòng đang chơi vẫn bấm <b>👁 Xem</b> được (nghe cả bàn, không nhận vai).</div>';
+      '<div class="note">Mỗi phòng tối đa ' + CASE.players + ' người. Phòng đang chơi không nhận thêm người. Riêng phòng VIP cho tối đa 2 người xem (cần mật khẩu).</div>';
     if (el._html === html) return;
     const nm = document.activeElement && document.activeElement.id === "sanhName", val = $("#sanhName") ? $("#sanhName").value : $("#nameIn").value;
     el._html = html; el.innerHTML = html;
@@ -1364,7 +1365,7 @@
       : r.phase < 0 ? (r.seated >= r.need ? "🟡 Đủ người, sắp bắt đầu" : "🔒 Phòng đã khóa")
       : r.final ? "⚪ Vừa chơi xong" : "🔴 Đang chơi · " + esc(r.phaseName || "") + " · " + r.online + " người";
     const html = rooms.length ? rooms.map((r) => '<div class="lobby-room' + (r.open ? "" : " busy") + '"><div class="grow"><b>' + esc(r.code) + "</b> · " + esc(r.title) + '<br><span class="dim">' + state(r) + "</span></div>" +
-        (r.open ? '<button class="btn small gold" data-lobby="' + esc(r.code) + '">Vào</button>' : r.phase >= 0 && !r.final && !r.locked ? '<button class="btn small" data-lobby="' + esc(r.code) + '" title="Ván đang chơi: vào xem, không nhận vai">👁 Vào xem</button>' : '<button class="btn small ghost" disabled>' + (r.phase >= 0 && !r.final ? "Đang chơi" : "Không vào được") + "</button>") + "</div>").join("")
+        (r.open ? '<button class="btn small gold" data-lobby="' + esc(r.code) + '">Vào</button>' : '<button class="btn small ghost" disabled>' + (r.phase >= 0 && !r.final ? "Đang chơi" : "Không vào được") + "</button>") + "</div>").join("")
       : '<p class="dim" style="font-size:13px;margin:8px 0 0">Chưa có phòng nào đang mở. Tạo phòng mới để người khác vào ghép cùng nhé.</p>';
     const el = $("#lobbyRooms"); if (el._html !== html) { el._html = html; el.innerHTML = html; }
   }

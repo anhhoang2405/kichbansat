@@ -186,7 +186,8 @@
           (p.voice && p.online ? (p.muted ? '<span class="dim" title="Đã tắt mic">🎙✕</span>' : '<button class="btn small ghost" title="Tắt mic người này" data-a="muteP" data-p="' + esc(p.pid) + '">🔇</button>') : "") +
           (!p.host ? '<button class="btn small ghost danger" title="Mời ra khỏi phòng" data-a="kick" data-p="' + esc(p.pid) + '" data-n="' + esc(p.name) + '">🚪</button>' : "") + "</div>").join("") : '<p class="dim" style="font-size:13px;margin:0">Chưa có ai.</p>');
       const ws = i.watchers.filter((x) => !x.admin);
-      if (ws.length) h += '<p class="hint">Người xem: ' + ws.map((x) => esc(x.name) + (x.host ? " (chủ phòng)" : "") + (x.online ? "" : " · rớt")).join(", ") + "</p>";
+      if (ws.length) h += '<b style="margin-top:10px">NGƯỜI XEM (' + ws.length + ")</b>" + ws.map((x) => '<div class="prow' + (x.online ? "" : " off") + '"><span class="dot"></span><div class="nm">👁 ' + esc(x.name) + "<small>" + (x.host ? "chủ phòng đang xem" : "người xem") + (x.online ? "" : " · rớt mạng") + "</small></div>" +
+        (!x.host ? '<button class="btn small ghost danger" title="Mời người xem ra khỏi phòng" data-a="kickW" data-p="' + esc(x.pid) + '" data-n="' + esc(x.name) + '">🚪</button>' : "") + "</div>").join("");
       if (i.watchers.some((x) => x.admin && x.online)) h += '<p class="hint">🗝 Bạn đang có mặt (xem bí mật) trong phòng này.</p>';
       h += "</div>";
       h += '<div class="blk"><b>NHẮN CHO PHÒNG NÀY</b><div class="row2"><input class="input" maxlength="300" placeholder="Ví dụ: còn 10 phút nhé" data-ann="' + C + '"><button class="btn small gold" data-a="announce">Gửi</button></div></div>';
@@ -230,6 +231,7 @@
     else if (a === "lock") cmd(code, { t: "lock", on: !r.info.locked });
     else if (a === "close") { if (confirm("Đóng hẳn phòng " + code + "? Mọi người trong phòng sẽ bị đưa về trang chủ, ván đang chơi mất luôn.")) closeRoom(code); }
     else if (a === "banOwner") { if (confirm("Chặn tài khoản " + b.dataset.n + "? Tài khoản này sẽ không tạo phòng được nữa, phòng " + code + " bị đóng.")) cmd(code, { t: "banOwner" }); }
+    else if (a === "kickW") { if (confirm("Mời người xem " + b.dataset.n + " ra khỏi phòng " + code + "? Máy đó sẽ không vào lại được phòng này.")) cmd(code, { t: "kickW", pid: b.dataset.p }); }
     else if (a === "muteP") cmd(code, { t: "muteP", pid: b.dataset.p });
     else if (a === "kick") { if (confirm("Mời " + b.dataset.n + " ra khỏi phòng " + code + "? Máy đó sẽ không vào lại được phòng này.")) cmd(code, { t: "kick", pid: b.dataset.p }); }
     else if (a === "announce") {
