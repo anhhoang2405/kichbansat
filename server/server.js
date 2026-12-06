@@ -116,8 +116,26 @@ function slotOf(code) {
   }
   return null;
 }
+// mật khẩu VIP đổi trên trang quản lý: lưu ở DATA_DIR/vip.json (băm scrypt), đè lên mật khẩu trong slots.js
+const VIP_FILE = path.join(DATA_DIR, "vip.json");
+function vipData() { try { return JSON.parse(fs.readFileSync(VIP_FILE, "utf8")); } catch (e) { return {}; } }
+function vipSave(d) { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(VIP_FILE, JSON.stringify(d), { mode: 0o600 }); }
+function vipNewPass(code) {
+  const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let p = "";
+  for (let i = 0; i < 8; i++) p += A[crypto.randomInt(A.length)];
+  const salt = crypto.randomBytes(16), hash = crypto.scryptSync(p, salt, 32, { N: 16384, r: 8, p: 1 });
+  const d = vipData(); d[code] = Object.assign({}, d[code], { salt: salt.toString("base64"), hash: hash.toString("base64"), passAt: new Date().toISOString() }); vipSave(d);
+  return p.slice(0, 4) + "-" + p.slice(4);
+}
+// thông tin phòng cố định cho trang quản lý (không gửi mã băm)
+function slotsForAdmin() {
+  const all = slots(), d = vipData(), out = {};
+  Object.keys(all).forEach((id) => { const S = all[id]; out[id] = { price: S.price || "", free: S.free || [], vip: (S.vip || []).map((v) => ({ code: v.code, note: (d[v.code] && d[v.code].note) || "", noteAt: (d[v.code] && d[v.code].noteAt) || "", passAt: (d[v.code] && d[v.code].passAt) || "" })) }; });
+  return out;
+}
 function vipOk(ws, v, pass) {
   if (blocked(ws.ip)) return "blocked";
+  const o = vipData()[v.code]; if (o && o.hash) v = Object.assign({}, v, { salt: o.salt, hash: o.hash });
   const p = String(pass || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 40);
   if (p) {
     const h = crypto.scryptSync(p, Buffer.from(v.salt, "base64"), 32, { N: 16384, r: 8, p: 1 });
@@ -363,7 +381,7 @@ function onMessage(ws, msg) {
       const ck = checkKey(ws, msg.key);
       if (ck !== "ok") return sendWs(ws, { t: "adminErr", text: ck === "blocked" ? BLOCKED_TEXT : "Mã quản lý không đúng." });
       ws.isAdmin = true; ws.wantLobby = true;
-      sendWs(ws, { t: "adminOk" }); sendAdminRooms(ws, true); return;
+      sendWs(ws, { t: "adminOk" }); sendWs(ws, { t: "slots", slots: slotsForAdmin() }); sendAdminRooms(ws, true); return;
     }
     case "setKey": { // đổi mã quản lý: phải đưa đúng mã hiện tại
       const ck = checkKey(ws, msg.key);
@@ -373,6 +391,20 @@ function onMessage(ws, msg) {
       try { setKey(nk); } catch (e) { return sendWs(ws, { t: "setKey", ok: false, text: "Máy chủ không lưu được mã mới." }); }
       log("đã đổi mã quản lý");
       return sendWs(ws, { t: "setKey", ok: true });
+    }
+    case "vipPass": { // quản lý đổi mật khẩu một phòng VIP: trả mật khẩu mới một lần, mật khẩu cũ hết tác dụng
+      if (!ws.isAdmin) return;
+      const sl = slotOf(String(msg.code || "")); if (!sl || !sl.vip) return sendWs(ws, { t: "vipPass", code: msg.code, err: "Không phải phòng VIP." });
+      let pass; try { pass = vipNewPass(sl.vip.code); } catch (e) { return sendWs(ws, { t: "vipPass", code: msg.code, err: "Máy chủ không lưu được mật khẩu mới." }); }
+      log("đổi mật khẩu " + sl.vip.code);
+      sendWs(ws, { t: "vipPass", code: sl.vip.code, pass });
+      return adminBroadcast({ t: "slots", slots: slotsForAdmin() });
+    }
+    case "vipNote": { // ghi chú phòng VIP (ai đã trả tiền, lúc nào)
+      if (!ws.isAdmin) return;
+      const sl = slotOf(String(msg.code || "")); if (!sl || !sl.vip) return;
+      try { const d = vipData(); d[sl.vip.code] = Object.assign({}, d[sl.vip.code], { note: String(msg.note || "").slice(0, 500), noteAt: new Date().toISOString() }); vipSave(d); } catch (e) { return; }
+      return adminBroadcast({ t: "slots", slots: slotsForAdmin() });
     }
     case "cmd": {
       if (!ws.isAdmin) return;
@@ -430,9 +462,9 @@ setInterval(() => {
   const now = Date.now();
   rooms.forEach((room) => {
     try { if (room.engine.tick()) room.sync(); } catch (e) { log("lỗi tick " + room.code + ": " + e); }
-    // không còn ai: phòng chờ đóng sau 15 phút, ván đang chơi giữ 3 tiếng để mọi người kịp quay lại
+    // không còn ai: phòng chờ đóng sau 15 phút, ván đang chơi giữ 3 tiếng để mọi người kịp quay lại (phòng cố định ở sảnh chỉ giữ 15 phút cho người khác dùng)
     if (room.onlineOthers() > 0) room.aloneSince = now;
-    else if (now - room.aloneSince > (room.engine.s.phase >= 0 && !(room.engine.phaseDef() || {}).final ? 3 * 3600e3 : 15 * 60e3)) { log("đóng phòng trống " + room.code); closeRoom(room, "Phòng " + room.code + " đã tự đóng vì để trống quá lâu."); }
+    else if (now - room.aloneSince > (room.engine.s.phase >= 0 && !(room.engine.phaseDef() || {}).final && !slotOf(room.code) ? 3 * 3600e3 : 15 * 60e3)) { log("đóng phòng trống " + room.code); closeRoom(room, "Phòng " + room.code + " đã tự đóng vì để trống quá lâu."); }
   });
   // máy im quá 30 giây (mất sóng mà không báo): cắt để bảng người chơi hiện đúng
   sockets.forEach((ws) => { if (now - ws.seen > 30000) try { ws.terminate(); } catch (e) {} });

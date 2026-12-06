@@ -15,7 +15,7 @@
     if (!k) return;
     if (KbsNet.mode !== "server" && (await sha256(k)) !== HASH) { $("#loginErr").textContent = "Mã quản lý không đúng."; return; } // có máy chủ: máy chủ tự kiểm mã
     KEY = k; try { localStorage.setItem("kbs-admin-key", k); } catch (e) {}
-    $("#login").hidden = true; $("#main").hidden = false;
+    $("#login").hidden = true; $("#main").hidden = false; $("#logoutBtn").hidden = false;
     open();
     setInterval(render, 1000);
     KbsLobby.update({ kind: "admin", admin: true });
@@ -23,6 +23,7 @@
   }
   $("#loginBtn").onclick = () => login($("#keyIn").value.trim());
   $("#keyIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#loginBtn").click(); });
+  window.__ql = { get rooms() { return rooms; } };
   $("#logoutBtn").onclick = () => { try { localStorage.removeItem("kbs-admin-key"); } catch (e) {} location.reload(); };
   try { const k = localStorage.getItem("kbs-admin-key"); if (k) login(k); } catch (e) {}
 
@@ -37,6 +38,8 @@
       onStatus(s) { if (s === "lost") setNet("Mất kết nối với máy chủ, đang thử lại…", false); },
       onMessage(m) {
         if (m.t === "setKey") { $("#keyMsg").textContent = m.ok ? "✓ Đã đổi mã. Từ giờ đăng nhập và link xem bí mật dùng mã mới." : m.text; if (m.ok) { KEY = $("#newKey1").value; try { localStorage.setItem("kbs-admin-key", KEY); } catch (e) {} $("#newKey1").value = $("#newKey2").value = ""; } return; }
+        if (m.t === "slots") { SLOTS = m.slots || {}; lastDetail = ""; render(); return; }
+        if (m.t === "vipPass") { if (m.err) alert(m.err); else { newPass[m.code] = m.pass; log("Đã đổi mật khẩu " + m.code + "."); lastDetail = ""; render(); } return; }
         if (m.t === "adminOk") { $("#keyBox").hidden = false; setNet("● Đang theo dõi mọi phòng trên máy chủ", true); log("Trang quản lý đã sẵn sàng."); return; }
         if (m.t === "adminErr") { // sai mã: về ô đăng nhập
           try { localStorage.removeItem("kbs-admin-key"); } catch (e) {}
@@ -89,11 +92,12 @@
   }
 
   function cmd(code, c) {
-    const r = rooms[code]; if (!r || !r.conn || !r.conn.open) { alert("Phòng này đang mất liên lạc."); return; }
+    const r = rooms[code]; if (!r || !r.conn || !r.conn.open) { alert("Phòng này đang mất liên lạc hoặc đã đóng."); return; }
     if (sock) { if (!sock.send({ t: "cmd", code, cmd: c })) alert("Đang mất kết nối với máy chủ, thử lại sau ít giây."); return; }
     try { r.conn.send({ t: "cmd", cmd: c }); } catch (e) {}
   }
   const mmss = (ms) => { if (ms == null) return ""; const s = Math.max(0, Math.round(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
+  const when = (iso) => { if (!iso) return ""; const d = new Date(iso); return d.toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }) + " " + d.toLocaleDateString("vi-VN"); };
   function roomLink(code) {
     const u = new URL("index.html", location.href);
     u.searchParams.set("room", code); u.searchParams.set("xem", KEY);
@@ -101,49 +105,125 @@
     return u.toString();
   }
 
-  let lastHtml = "";
+  // ---------- phòng cố định (sảnh chờ): danh sách từ máy chủ, chưa có thì lấy từ slots.js ----------
+  function slotList() {
+    const all = SLOTS || window.KBS_SLOTS || {}, out = [];
+    Object.keys(all).forEach((id) => {
+      const S = all[id];
+      (S.vip || []).forEach((v, i) => out.push({ code: v.code, label: "VIP " + (i + 1), vip: v, caseId: id, price: S.price }));
+      (S.free || []).forEach((c, i) => out.push({ code: c, label: "Phòng " + (i + 1), caseId: id }));
+    });
+    return out;
+  }
+  let SLOTS = null, sel = null, lastGrid = "", lastDetail = "";
+  const newPass = {}; // mã phòng VIP -> mật khẩu vừa tạo (chỉ hiện trên trang này)
+  function stateOf(r) {
+    if (!r) return { st: "empty", lbl: "Trống" };
+    const i = r.info;
+    if (r.gone) return { st: "end", lbl: "Mất liên lạc" };
+    if (i.final) return { st: "end", lbl: "Vừa chơi xong" };
+    if (i.phase >= 0) return { st: "play", lbl: i.paused ? "⏸ Tạm dừng" : "Đang chơi" };
+    return { st: "wait", lbl: i.locked ? "🔒 Đang chờ" : "Đang chờ" };
+  }
+  const online = (i) => i.players.filter((p) => p.online).length + i.watchers.filter((w) => w.online && !w.admin && !w.host).length + (i.watchers.some((w) => w.host && w.online) ? 1 : 0);
+  // phòng cần xem: đang chơi mà có người rớt mạng, hoặc bị dừng quá lâu
+  function warnOf(r) {
+    if (!r || r.gone) return r && r.gone ? "Mất liên lạc với phòng" : "";
+    const i = r.info; if (i.phase < 0 || i.final) return "";
+    const off = i.players.filter((p) => !p.online).length;
+    if (off) return off + " người rớt mạng";
+    if (i.paused) return "Đang tạm dừng";
+    if (!online(i)) return "Không còn ai trong phòng";
+    return "";
+  }
+  function tile(code, label, vip) {
+    const r = rooms[code], s = stateOf(r), i = r && r.info, w = warnOf(r);
+    const need = i ? Math.max(i.players.length, 5) : 5, ps = i ? i.players : [];
+    const seats = '<div class="seats">' + Array.from({ length: need }, (_, k) => '<span class="seat' + (ps[k] ? (ps[k].online ? " f" : " off") : "") + '"></span>').join("") + "</div>";
+    const host = i && (i.players.find((p) => p.host) || i.watchers.find((x) => x.host));
+    const left = i && i.remaining != null && i.phase >= 0 && !i.final ? mmss(i.paused ? i.remaining : i.remaining - (Date.now() - r.at)) : "";
+    const meta = !i ? '<span class="dim">Chưa ai mở</span>' : "<b>" + ps.length + "</b> người" + (i.phase >= 0 && !i.final ? " · " + esc(i.phaseName) + (left ? " · còn " + left : "") : "") + "<br>" + (host ? "👑 " + esc(host.name) : "");
+    return '<button class="tile' + (vip ? " vip" : "") + (s.st === "play" ? " playing" : "") + (w ? " warn" : "") + (sel === code ? " sel" : "") + '" data-sel="' + esc(code) + '"><div class="hd"><span class="no">' + esc(label) + '</span><span class="chip2 ' + s.st + '">' + s.lbl + "</span></div>" + seats + '<div class="meta">' + meta + "</div>" + (w ? '<div class="why">⚠ ' + esc(w) + "</div>" : "") + "</button>";
+  }
   function render() {
     Object.keys(rooms).forEach((c) => { if (rooms[c].gone && Date.now() - rooms[c].gone > 120000) delete rooms[c]; });
-    const list = Object.values(rooms).sort((a, b) => (a.gone ? 1 : 0) - (b.gone ? 1 : 0) || String(a.info.code).localeCompare(b.info.code));
-    const live = list.filter((r) => !r.gone);
-    $("#sRooms").textContent = live.length;
-    $("#sPlaying").textContent = live.filter((r) => r.info.phase >= 0 && !r.info.final).length;
-    $("#sOnline").textContent = live.reduce((n, r) => n + r.info.players.filter((p) => p.online).length + r.info.watchers.filter((w) => w.online && !w.admin && !w.host).length + (r.info.watchers.some((w) => w.host && w.online) ? 1 : 0), 0);
+    const sl = slotList(), inSlot = {}; sl.forEach((x) => (inSlot[x.code] = x));
+    const live = Object.values(rooms).filter((r) => !r.gone), others = Object.keys(rooms).filter((c) => !inSlot[c]).sort();
+    const states = sl.map((x) => stateOf(rooms[x.code]).st).concat(others.map((c) => stateOf(rooms[c]).st));
+    $("#sPlaying").textContent = states.filter((x) => x === "play").length;
+    $("#sWait").textContent = states.filter((x) => x === "wait").length;
+    $("#sEmpty").textContent = states.filter((x) => x === "empty").length;
+    $("#sOnline").textContent = live.reduce((n, r) => n + online(r.info), 0);
     $("#sVoice").textContent = live.reduce((n, r) => n + r.info.players.filter((p) => p.online && p.voice && !p.muted).length, 0);
-    const html = !list.length ? '<div class="panel empty muted">Chưa có phòng nào đang mở. Khi ai đó tạo phòng, phòng sẽ hiện ở đây sau vài giây.</div>' : list.map((r) => {
-      const i = r.info, playing = i.phase >= 0;
-      const left = i.remaining == null ? "" : mmss(i.paused ? i.remaining : i.remaining - (Date.now() - r.at));
-      const host = i.players.find((p) => p.host) || i.watchers.find((w) => w.host) || {};
-      return '<div class="panel room' + (r.gone ? " gone" : "") + '">' +
-        "<h3><span>Phòng " + esc(i.code) + "</span><span class='tag'>" + (r.gone ? "mất liên lạc" : esc(i.phaseName) + (playing ? " · " + (i.phase + 1) + "/" + i.total : "")) + "</span></h3>" +
-        '<div class="dim" style="font-size:13px;margin:4px 0 8px">' + esc(i.title) + " · chủ phòng: " + esc(host.name || "?") + (i.owner ? " · tạo bởi " + esc(i.owner.name) + " (" + esc(i.owner.email) + ")" : "") + (left ? " · còn " + left : "") + (i.paused ? " · ⏸ đang dừng" : "") + (i.locked ? " · 🔒 đã khóa" : "") + "</div>" +
-        (r.gone ? "" :
-        '<div class="actions" style="gap:6px;margin-bottom:8px">' +
-          '<a class="btn small primary" target="_blank" rel="noopener" href="' + esc(roomLink(i.code)) + '">🚪 Vào phòng</a>' +
-          (playing && !i.final ? '<button class="btn small" data-c="' + esc(i.code) + '" data-a="pause">' + (i.paused ? "▶ Chạy tiếp" : "⏸ Tạm dừng") + "</button>" +
-            '<button class="btn small" data-c="' + esc(i.code) + '" data-a="add">+5 phút</button>' +
-            '<button class="btn small" data-c="' + esc(i.code) + '" data-a="next">⏭ Qua vòng</button>' : "") +
-          '<button class="btn small ghost" data-c="' + esc(i.code) + '" data-a="lock">' + (i.locked ? "🔓 Mở khóa" : "🔒 Khóa phòng") + "</button>" +
-          '<button class="btn small ghost" style="color:#f88" data-c="' + esc(i.code) + '" data-a="close">🗑 Đóng phòng</button>' +
-          (i.owner ? '<button class="btn small ghost" style="color:#f88" data-c="' + esc(i.code) + '" data-a="banOwner" data-n="' + esc(i.owner.email) + '">⛔ Chặn người tạo phòng</button>' : "") +
-        "</div>") +
-        i.players.map((p) => '<div class="prow' + (p.online ? "" : " off") + '"><div class="nm">' + (p.host ? "👑 " : "") + esc(p.name) + "<small>" + (p.char ? esc(p.char) : "chưa chọn vai") + (p.online ? "" : " · mất kết nối") + "</small></div>" +
-          (p.voice && p.online ? (p.muted ? '<span class="dim">🎙✕</span>' : "🎙") : "") +
-          (!r.gone && p.voice && p.online && !p.muted ? ' <button class="btn small ghost" title="Tắt mic" data-c="' + esc(i.code) + '" data-a="muteP" data-p="' + esc(p.pid) + '">🔇</button>' : "") +
-          (!r.gone && !p.host ? ' <button class="btn small ghost" title="Mời ra khỏi phòng" data-c="' + esc(i.code) + '" data-a="kick" data-p="' + esc(p.pid) + '" data-n="' + esc(p.name) + '">✕</button>' : "") + "</div>").join("") +
-        (i.watchers.filter((w) => !w.admin).length ? '<div class="dim" style="font-size:12px;margin-top:6px">Người xem: ' + i.watchers.filter((w) => !w.admin).map((w) => esc(w.name) + (w.host ? " (chủ phòng)" : "") + (w.online ? "" : " · rớt")).join(", ") + "</div>" : "") +
-        (i.watchers.some((w) => w.admin && w.online) ? '<div class="dim" style="font-size:12px">🗝 Bạn đang có mặt trong phòng này.</div>' : "") +
-        (r.gone ? "" : '<div class="ann"><input class="input" maxlength="300" placeholder="Thông báo cho phòng này" data-ann="' + esc(i.code) + '"><button class="btn small gold" data-c="' + esc(i.code) + '" data-a="announce">Gửi</button></div>') +
-        "</div>";
-    }).join("");
-    // không vẽ lại khi đang gõ thông báo, để khỏi mất chữ
-    const typing = document.activeElement && document.activeElement.dataset && document.activeElement.dataset.ann;
-    if (html !== lastHtml && !typing) { lastHtml = html; $("#rooms").innerHTML = html; }
+    const warns = sl.map((x) => x.code).concat(others).filter((c) => warnOf(rooms[c])).length;
+    $("#sWarn").textContent = warns; $("#sWarnBox").classList.toggle("alert", warns > 0);
+    const vips = sl.filter((x) => x.vip), frees = sl.filter((x) => !x.vip);
+    const price = (vips[0] && vips[0].price) || "";
+    let html = "";
+    if (vips.length) html += '<div class="qsec">👑 Phòng VIP' + (price ? " <small>" + esc(price) + "</small>" : "") + '</div><div class="qgrid">' + vips.map((x) => tile(x.code, x.label, true)).join("") + "</div>";
+    if (frees.length) html += '<div class="qsec">🚪 Phòng thường <small>miễn phí</small></div><div class="qgrid">' + frees.map((x) => tile(x.code, x.label)).join("") + "</div>";
+    if (others.length || !sl.length) html += '<div class="qsec">🗂 Phòng khác <small>vụ không có sảnh chờ</small></div>' + (others.length ? '<div class="qgrid">' + others.map((c) => tile(c, "Phòng " + c)).join("") + "</div>" : '<p class="dim" style="font-size:13px">Không có phòng nào.</p>');
+    if (html !== lastGrid) { lastGrid = html; $("#grid").innerHTML = html; }
+    renderDetail(inSlot);
+  }
+  function renderDetail(inSlot) {
+    const box = $("#detail");
+    if (!sel) { const h = '<div class="empty-d">👈 Bấm vào một phòng để xem người chơi và điều khiển phòng đó.</div>'; if (h !== lastDetail) { lastDetail = h; box.innerHTML = h; } return; }
+    const code = sel, r = rooms[code], i = r && !r.gone && r.info, slot = (inSlot || {})[code], s = stateOf(r), label = slot ? slot.label : "Phòng " + code;
+    const left = i && i.remaining != null && i.phase >= 0 && !i.final ? mmss(i.paused ? i.remaining : i.remaining - (Date.now() - r.at)) : "";
+    const playing = i && i.phase >= 0 && !i.final, C = esc(code);
+    let h = '<div class="row" style="justify-content:space-between;gap:8px"><h2>' + esc(label) + '</h2><span class="chip2 ' + s.st + '">' + s.lbl + '</span><button class="btn small ghost closeD" data-a="closeD">✕</button></div>' +
+      '<div class="sub">Mã phòng <b>' + C + "</b>" + (i ? " · " + esc(i.title) + (playing ? " · " + esc(i.phaseName) + " (" + (i.phase + 1) + "/" + i.total + ")" + (left ? " · còn " + left : "") : "") : "") + "</div>";
+    const w = warnOf(r); if (w) h += '<div class="why danger" style="font-size:13px;margin-bottom:6px">⚠ ' + esc(w) + "</div>";
+    if (!i) h += '<p class="muted" style="font-size:14px">' + (r && r.gone ? "Mất liên lạc với phòng này." : "Phòng đang trống, chưa ai mở.") + "</p>";
+    else {
+      h += '<div class="ctl">' +
+        (playing ? '<button class="btn small" data-a="pause">' + (i.paused ? "▶ Chạy tiếp" : "⏸ Tạm dừng") + '</button><button class="btn small" data-a="add">➕ Thêm 5 phút</button><button class="btn small" data-a="next">⏭ Sang vòng tiếp</button>' : "") +
+        '<button class="btn small ghost" data-a="lock">' + (i.locked ? "🔓 Mở khóa" : "🔒 Khóa phòng") + "</button>" +
+        '<a class="btn small primary" target="_blank" rel="noopener" href="' + esc(roomLink(code)) + '">👁 Vào xem bí mật</a>' +
+        '<button class="btn small ghost danger" data-a="close">❌ Đóng phòng</button></div>';
+      h += '<div class="blk"><b>NGƯỜI CHƠI (' + i.players.length + ")</b>" + (i.players.length ? i.players.map((p) => '<div class="prow' + (p.online ? "" : " off") + '"><span class="dot"></span><div class="nm">' + (p.host ? "👑 " : "") + esc(p.name) + "<small>" + (p.char ? esc(p.char) : "chưa chọn vai") + (p.online ? "" : " · rớt mạng") + "</small></div>" +
+          (p.voice && p.online ? (p.muted ? '<span class="dim" title="Đã tắt mic">🎙✕</span>' : '<button class="btn small ghost" title="Tắt mic người này" data-a="muteP" data-p="' + esc(p.pid) + '">🔇</button>') : "") +
+          (!p.host ? '<button class="btn small ghost danger" title="Mời ra khỏi phòng" data-a="kick" data-p="' + esc(p.pid) + '" data-n="' + esc(p.name) + '">🚪</button>' : "") + "</div>").join("") : '<p class="dim" style="font-size:13px;margin:0">Chưa có ai.</p>');
+      const ws = i.watchers.filter((x) => !x.admin);
+      if (ws.length) h += '<p class="hint">Người xem: ' + ws.map((x) => esc(x.name) + (x.host ? " (chủ phòng)" : "") + (x.online ? "" : " · rớt")).join(", ") + "</p>";
+      if (i.watchers.some((x) => x.admin && x.online)) h += '<p class="hint">🗝 Bạn đang có mặt (xem bí mật) trong phòng này.</p>';
+      h += "</div>";
+      h += '<div class="blk"><b>NHẮN CHO PHÒNG NÀY</b><div class="row2"><input class="input" maxlength="300" placeholder="Ví dụ: còn 10 phút nhé" data-ann="' + C + '"><button class="btn small gold" data-a="announce">Gửi</button></div></div>';
+      if (i.owner) h += '<div class="blk"><b>NGƯỜI MỞ PHÒNG</b><div class="row2" style="align-items:center"><div style="flex:1;min-width:0;font-size:14px">' + esc(i.owner.name) + '<br><span class="dim" style="font-size:12px">' + esc(i.owner.email) + '</span></div><button class="btn small ghost danger" data-a="banOwner" data-n="' + esc(i.owner.email) + '">⛔ Chặn</button></div></div>';
+    }
+    if (slot && slot.vip) {
+      const v = slot.vip;
+      h += '<div class="blk"><b>PHÒNG VIP' + (slot.price ? " · " + esc(slot.price).toUpperCase() : "") + "</b>" +
+        '<textarea class="input" rows="3" maxlength="500" data-note="' + C + '" placeholder="Ghi chú: ai đã trả tiền, lúc nào, nhóm mấy người…" style="width:100%;resize:vertical">' + esc(v.note || "") + "</textarea>" +
+        '<div class="row2" style="align-items:center;margin-top:6px"><span class="hint" style="flex:1;margin:0">' + (v.noteAt ? "Ghi lúc " + esc(when(v.noteAt)) : "Chưa có ghi chú") + '</span><button class="btn small" data-a="saveNote">💾 Lưu ghi chú</button></div>' +
+        (newPass[code] ? '<div class="newpass">' + esc(newPass[code]) + '</div><div class="row2"><button class="btn small gold" data-a="copyPass" style="flex:1;justify-content:center">📋 Chép mật khẩu</button></div><p class="hint">Gửi mật khẩu này cho nhóm vừa trả tiền. Mật khẩu cũ đã hết tác dụng. Người đang ở trong phòng không bị ảnh hưởng.</p>' : "") +
+        '<div class="row2" style="margin-top:8px"><button class="btn small primary" data-a="vipPass" style="flex:1;justify-content:center">🔁 Đổi mật khẩu VIP</button></div>' +
+        '<p class="hint">' + (v.passAt ? "Đổi lần cuối: " + esc(when(v.passAt)) + ". " : "") + "Đổi sau mỗi nhóm để nhóm cũ không vào lại được.</p></div>";
+    }
+    const f = document.activeElement, typing = f && box.contains(f) && /INPUT|TEXTAREA/.test(f.tagName);
+    if (h !== lastDetail && !typing) { lastDetail = h; box.innerHTML = h; }
   }
 
   document.addEventListener("click", (e) => {
+    const t = e.target.closest("[data-sel]");
+    if (t) { sel = t.dataset.sel; lastGrid = ""; render(); $("#detail").classList.add("open"); return; }
     const b = e.target.closest("[data-a]"); if (!b) return;
-    const code = b.dataset.c, a = b.dataset.a, r = rooms[code]; if (!r) return;
+    const a = b.dataset.a, code = sel; if (a === "closeD") { $("#detail").classList.remove("open"); return; }
+    if (!code) return;
+    const r = rooms[code];
+    if (a === "vipPass") {
+      if (!sock) { alert("Cần máy chủ để đổi mật khẩu VIP."); return; }
+      if (!confirm("Tạo mật khẩu mới cho phòng này? Mật khẩu cũ sẽ hết tác dụng ngay.")) return;
+      if (!sock.send({ t: "vipPass", code })) alert("Đang mất kết nối với máy chủ, thử lại sau."); return;
+    }
+    if (a === "copyPass") { const p = newPass[code]; if (navigator.clipboard) navigator.clipboard.writeText(p).then(() => log("Đã chép mật khẩu " + code + ".")); return; }
+    if (a === "saveNote") {
+      const ta = document.querySelector('[data-note="' + code + '"]'); if (!sock || !ta) return;
+      if (sock.send({ t: "vipNote", code, note: ta.value })) { ta.blur(); log("Đã lưu ghi chú " + code + "."); } else alert("Đang mất kết nối với máy chủ, thử lại sau.");
+      return;
+    }
+    if (!r) return;
     if (a === "pause") cmd(code, { t: "pause", on: !r.info.paused });
     else if (a === "add") cmd(code, { t: "add" });
     else if (a === "next") { if (confirm("Chuyển phòng " + code + " sang vòng tiếp theo?")) cmd(code, { t: "next" }); }
@@ -156,7 +236,9 @@
       const inp = document.querySelector('[data-ann="' + code + '"]'); const t = inp && inp.value.trim(); if (!t) return;
       cmd(code, { t: "announce", text: t }); inp.value = ""; inp.blur(); log("Đã gửi thông báo tới phòng " + code + ".");
     }
+    render();
   });
+  document.addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.dataset && e.target.dataset.ann) { const b = document.querySelector('#detail [data-a="announce"]'); b && b.click(); } });
   try { $("#newName").value = localStorage.getItem("kbs-admin-name") || ""; } catch (e) {}
   $("#newBtn").onclick = () => {
     const name = $("#newName").value.trim() || "Quản lý";
