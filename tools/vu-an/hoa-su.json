@@ -355,9 +355,9 @@
     "star": true,
     "loc": "Thư phòng",
     "title": "Sổ tay da",
-    "text": "Rơi khuất dưới gầm bàn. Trang cuối, nét bút máy: \"24/12. 22h30 — H. Phải nói cho xong, trước khi Quân nghe từ người khác.\"",
+    "text": "Rơi khuất dưới gầm bàn. Trang cuối, nét bút máy: \"24/12. 22h30 — D. Phải nói cho xong, trước khi Quân nghe từ người khác.\"",
     "kind": "Then chốt",
-    "gm": "H là Hiền. Người chơi có thể cãi rằng H là Hà (Lan), nhưng Lan vào lúc 22:00."
+    "gm": "D là \"Doctor\", cách ông Thịnh gọi bác sĩ Hiền. Người chơi dễ nghĩ D là Diệp, nhưng lúc 22:30 Diệp ở cánh tây, 22:35 mới đứng ngoài cửa và nghe thấy giọng đàn ông van xin."
    },
    {
     "id": "V2-02",
@@ -927,7 +927,7 @@
    ],
    [
     "Xác nhận Hiền",
-    "Cúc áo len kem trong tay nạn nhân (T-01) khớp chiếc áo len cỡ lớn thiếu cúc dưới gầm giường Diệp (V2-10). Áo của Diệp là chiếc cỡ nhỏ còn đủ cúc, và cô có chú Tư làm chứng lúc án mạng: có người đã ném áo vào để đổ tội cho cô. Áo từng bị giấu tạm trong tủ khăn tầng 2 (V2-09). Người mặc len kem rồi lặng lẽ thay sang gi-lê xám trước 22:58 là Hiền (lời Quân, Lan, Tư). Vết máu trên cầu thang phụ (V1-09) và tiếng bước chân 22:25, 22:50 trước phòng Lan (V2-12). Sổ tay ghi hẹn '22h30 — H' (V2-01)."
+    "Cúc áo len kem trong tay nạn nhân (T-01) khớp chiếc áo len cỡ lớn thiếu cúc dưới gầm giường Diệp (V2-10). Áo của Diệp là chiếc cỡ nhỏ còn đủ cúc, và cô có chú Tư làm chứng lúc án mạng: có người đã ném áo vào để đổ tội cho cô. Áo từng bị giấu tạm trong tủ khăn tầng 2 (V2-09). Người mặc len kem rồi lặng lẽ thay sang gi-lê xám trước 22:58 là Hiền (lời Quân, Lan, Tư). Vết máu trên cầu thang phụ (V1-09) và tiếng bước chân 22:25, 22:50 trước phòng Lan (V2-12). Sổ tay ghi hẹn '22h30 — D' (V2-01): D là Doctor, không phải Diệp, vì lúc ấy Diệp còn ở cánh tây và chỉ nghe thấy một giọng đàn ông trong thư phòng."
    ],
    [
     "Động cơ",
