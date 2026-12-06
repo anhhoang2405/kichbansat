@@ -25,7 +25,6 @@
   $("#keyIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#loginBtn").click(); });
   window.__ql = { get rooms() { return rooms; } };
   $("#logoutBtn").onclick = () => { try { localStorage.removeItem("kbs-admin-key"); } catch (e) {} location.reload(); };
-  try { const k = localStorage.getItem("kbs-admin-key"); if (k) login(k); } catch (e) {}
 
   function setNet(t, ok) { const el = $("#netState"); el.textContent = t; el.style.background = ok ? "rgba(60,160,90,.35)" : "rgba(180,60,60,.35)"; }
 
@@ -275,4 +274,6 @@
     live.forEach((c) => cmd(c, { t: "announce", text: t }));
     $("#annAll").value = ""; log("Đã gửi thông báo tới " + live.length + " phòng.");
   };
+  // đăng nhập sẵn bằng mã đã lưu: để cuối file, khi mọi biến bên trên đã khai báo xong
+  try { const k = localStorage.getItem("kbs-admin-key"); if (k) login(k); } catch (e) {}
 })();
