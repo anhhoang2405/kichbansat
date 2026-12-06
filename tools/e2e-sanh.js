@@ -12,7 +12,7 @@ const ok = (c, t) => { if (!c) { console.error("❌ " + t); process.exitCode = 1
   const view = (p) => p.evaluate(() => window.__kbs.ui.view);
   const cardText = (p, code) => p.$eval('[data-slot="' + code + '"]', (e) => e.closest(".sroom").textContent);
   const a = await mk("A");
-  ok((await a.$$(".sroom")).length === 14, "sảnh có 14 phòng (10 thường + 4 VIP)");
+  ok((await a.$$(".sroom")).length === 12, "sảnh có 12 phòng (8 thường + 4 VIP)");
   await a.click('[data-slot="HS01"]'); ok(await a.$eval("#sanhName", (e) => e.classList.contains("need")), "chưa nhập tên thì bị nhắc");
   await a.fill("#sanhName", "An"); await a.click('[data-slot="HS01"]');
   await a.waitForFunction(() => window.__kbs.ui.view, null, { timeout: 10000 });
