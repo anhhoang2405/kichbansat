@@ -31,7 +31,7 @@ window.KBS_CASES["hoa-su"] = {
   "### Những điều ai cũng biết",
   "Sơ đồ biệt thự. Tầng 1: phòng khách (có lò sưởi, cầu thang chính lên tầng 2), phòng ăn, bếp (cửa sau ra vườn, phía sau là phòng chú Tư và nhà kho), thư phòng ở cánh đông (cửa sổ nhìn ra vườn), phòng cô Diệp ở cánh tây. Hành lang đông nối phòng khách với thư phòng, có tủ kính bày đồ cổ và chân cầu thang phụ lên tầng 2. Tầng 2: phòng vợ chồng ông Thịnh, phòng Quân, phòng dành cho khách (bác sĩ Hiền ngủ lại đêm nay). Nhà xe có máy phát điện nằm ở cuối vườn.",
   "Đồng hồ thư phòng. Đồng hồ quả lắc đánh chuông mỗi giờ và đánh 1 tiếng mỗi nửa giờ, nghe rõ khắp tầng 1. Cả nhà nhớ đã nghe chuông 10 giờ.",
-  "Trang phục bữa tối. Ông Thịnh: sơ mi trắng, gi-lê đen. Bà Lan: áo dài nhung đỏ đô. Quân: áo khoác dạ nâu. Bác sĩ Hiền: áo len cardigan màu kem quen thuộc. Cô Diệp: sơ mi xanh. Chú Tư: áo đen quản gia.",
+  "Trang phục bữa tối. Đà Lạt tháng Chạp lạnh buốt, ông Thịnh mặc sơ mi trắng, gi-lê đen. Còn ai mặc gì, ai thay áo lúc nào, mỗi người tự nhớ trong kịch bản của mình.",
   "Đường sá. Cây đổ chắn đèo, không ai ra vào được biệt thự trong đêm."
  ],
  "characters": [
@@ -98,7 +98,7 @@ window.KBS_CASES["hoa-su"] = {
    "age": 61,
    "gender": "nam",
    "role": "Bạn thân, bác sĩ riêng của gia đình 25 năm",
-   "look": "Áo len cardigan màu kem",
+   "look": "Sơ mi kẻ, khoác áo len cardigan",
    "room": "Phòng Hiền",
    "color": "#cfc3a3",
    "story": [
@@ -127,7 +127,7 @@ window.KBS_CASES["hoa-su"] = {
    "age": 28,
    "gender": "nữ",
    "role": "Thư ký riêng, mới làm 8 tháng",
-   "look": "Sơ mi xanh",
+   "look": "Sơ mi xanh, khoác áo len cardigan",
    "room": "Phòng Diệp",
    "color": "#4f7fa8",
    "story": [
@@ -135,10 +135,10 @@ window.KBS_CASES["hoa-su"] = {
     "Ba tôi là công nhân phun thuốc ở đồn điền Thịnh Phát. Năm 1989, khi tôi hai mươi mốt tuổi, ba đi làm về sau một ca phun thuốc, nôn thốc nôn tháo, rồi co giật trên chiếc chõng tre. Mấy chú cùng tổ cũng ngã bệnh. Ba mất sau hai ngày. Giấy chứng tử ghi \"sốt rét\", chữ ký bác sĩ nguệch ngoạc đến mức tôi không đọc ra tên ai. Nhà tôi nhận hai cây vàng \"tiền phúng\" kèm lời dặn đừng nói lung tung. Mẹ tôi cầm hai cây vàng đó mà khóc, vì nhà nghèo quá nên không dám trả lại.",
     "Bảy năm sau, tôi học đánh máy, đổi họ, xin vào làm thư ký cho chính người đàn ông đã mua sự im lặng của nhà tôi. Tám tháng nay ngày nào tôi cũng gõ thư cho ông ta, pha trà cho ông ta, và chờ. Tôi tin hồ sơ về những công nhân ngã bệnh năm 1989 nằm trong két sắt thư phòng. Đó là thứ duy nhất có thể trả lại cho ba tôi một cái chết có tên thật. Tôi phải giấu mình là ai. Một đứa con gái đổi họ để lẻn vào nhà kẻ thù, đêm nay lại là người đầu tiên thấy xác ông ta: người ta chỉ cần biết đến đó là đã đủ kết tội tôi, không cần nghe thêm chữ nào.",
     "Kỳ lạ là ông Thịnh đối xử với tôi tốt đến lạ. Bà Lan vì thế mà nhìn tôi như nhìn kẻ thù. Cậu Quân từng tán tỉnh, tôi né đi. Chỉ có chú Tư quản gia là hiền lành, hay phần cơm cho tôi. Còn bác sĩ Hiền thì tôi chỉ biết là bác sĩ của gia đình.",
-    "Tối nay, 21:10, ông Thịnh gọi tôi vào thư phòng đọc cho tôi đánh máy tờ \"Việc sáng 25/12\". Có một dòng tôi nhớ nguyên: \"10:00 — Nói với Quân chuyện mẹ nó năm 1986. Bác sĩ Hiền phải có mặt.\" Tôi không hiểu chuyện 1986 là gì. Khi ông mở két cất bản chính, tôi thấy bên trong có ba phong bì: xanh, vàng và nâu. Phong bì nâu ghi \"Cầu Đất 1989\". Tim tôi đập mạnh đến mức tôi sợ ông nghe thấy. Tôi kịp nhìn ông xoay mã: 1, 9, 8, còn số cuối bị tay ông che mất. 21:40 ông cho tôi về.",
+    "Tối nay trời lạnh, tôi khoác chiếc áo len cardigan màu kem mẹ đan cho, cúc sừng hai lỗ, mặc suốt bữa tối. 21:10, ông Thịnh gọi tôi vào thư phòng đọc cho tôi đánh máy tờ \"Việc sáng 25/12\". Có một dòng tôi nhớ nguyên: \"10:00 — Nói với Quân chuyện mẹ nó năm 1986. Bác sĩ Hiền phải có mặt.\" Tôi không hiểu chuyện 1986 là gì. Khi ông mở két cất bản chính, tôi thấy bên trong có ba phong bì: xanh, vàng và nâu. Phong bì nâu ghi \"Cầu Đất 1989\". Tim tôi đập mạnh đến mức tôi sợ ông nghe thấy. Tôi kịp nhìn ông xoay mã: 1, 9, 8, còn số cuối bị tay ông che mất. 21:40 ông cho tôi về.",
     "Tôi ngồi trong phòng mình ở cánh tây, nghe cậu Quân cãi nhau với cha từ 21:45 đến 21:55, nghe chuông 10 giờ. 22:33 tôi sang cánh đông xem ông Thịnh đã đi ngủ chưa, vì tôi định nửa đêm thử mã két. Từ 22:35 đến 22:37 tôi đứng nín thở ngoài cửa thư phòng. Tôi nghe giọng ông Thịnh, mệt mỏi: \"...Mười năm rồi, tôi không giữ nổi nữa. Sáng mai tôi nói với Quân.\" Rồi một giọng đàn ông khác, trầm và nhỏ, tôi chỉ nghe được \"...anh Thịnh... xin anh...\". Sợ bị bắt gặp, tôi rời đi. Nói ra điều này thì tôi phải thú nhận mình đứng nghe trộm, và người ta sẽ hỏi tại sao.",
     "22:38 tôi đi thẳng qua phòng ăn vào bếp, không gặp ai trên đường. Chú Tư đang ngồi cạnh bếp lò, ấm nước đang sôi, người chú phảng phất mùi rượu. Tôi xin nước nóng rồi ngồi lại nói chuyện cho tay bớt run. 22:45 cậu Quân vào từ cửa sau, ướt sũng, giày dính bùn, xin chú Tư đừng nói với ai. 22:47 tôi về phòng. 22:50 mất điện. 22:55 có tiếng đồ vỡ.",
-    "23:00 tôi cầm đèn pin nhỏ xuống phòng khách. Mọi người đều ở đó, bác sĩ Hiền mặc áo gi-lê. Từ 23:10 đến 23:20 tôi về phòng một mình, nói là đi lấy thêm nến. Thật ra tôi chuẩn bị đèn pin và đôi găng tay vải cho đêm nay. 23:20 tôi quay lại. 23:28 tôi nói sẽ mang nến cho ông chủ, thật ra là muốn biết ông đã ngủ say chưa. Cửa thư phòng không khóa. Ông nằm sấp cạnh két mở, đèn dầu trên bàn chưa thắp. Tôi chạm vào tay ông: đã lạnh. Tôi hét lên. Trong nửa phút trước khi mọi người chạy tới, tôi kịp liếc vào két: phong bì xanh đã mất, phong bì vàng và nâu vẫn còn. Phong bì của ba tôi nằm cách tay tôi một gang, và tôi đã không dám lấy.",
+    "23:00 tôi cầm đèn pin nhỏ xuống phòng khách. Mọi người đều ở đó, bác sĩ Hiền mặc áo gi-lê. Từ 23:10 đến 23:20 tôi về phòng một mình, nói là đi lấy thêm nến. Thật ra tôi chuẩn bị đèn pin và đôi găng tay vải cho đêm nay, rồi cởi chiếc áo len vắt lên lưng ghế cho gọn tay. 23:20 tôi quay lại. 23:28 tôi nói sẽ mang nến cho ông chủ, thật ra là muốn biết ông đã ngủ say chưa. Cửa thư phòng không khóa. Ông nằm sấp cạnh két mở, đèn dầu trên bàn chưa thắp. Tôi chạm vào tay ông: đã lạnh. Tôi hét lên. Trong nửa phút trước khi mọi người chạy tới, tôi kịp liếc vào két: phong bì xanh đã mất, phong bì vàng và nâu vẫn còn. Phong bì của ba tôi nằm cách tay tôi một gang, và tôi đã không dám lấy.",
     "Tôi không giết ông ta. Tôi đã từng mong ông ta chết, nhưng tôi muốn ông ta sống để ra tòa hơn. Đêm nay tôi phải cầm được phong bì nâu mà không ai biết tôi là con gái của ai."
    ],
    "missionsText": [
@@ -431,16 +431,16 @@ window.KBS_CASES["hoa-su"] = {
     "title": "Tủ khăn đầu cầu thang",
     "text": "Tủ đựng chăn khăn ở đầu cầu thang phụ, cả tầng hai dùng chung. Dưới đáy, bên dưới chồng khăn trải giường, có một chiếc áo len cardigan màu kem bị cuộn tròn: thiếu cúc thứ ba từ trên xuống, các cúc còn lại bằng sừng, 2 lỗ. Vạt phải có vết nâu sẫm đã bị chà nước.",
     "kind": "Then chốt",
-    "gm": "Khớp với cúc ở T-01. Áo của ai thì phải nhớ lại trang phục bữa tối và ai đã thay áo."
+    "gm": "Khớp với cúc ở T-01. Tối đó có hai người mặc len kem là Hiền và Diệp; áo của Diệp còn đủ cúc (V2-10), còn Hiền đã thay sang gi-lê."
    },
    {
     "id": "V2-10",
     "star": false,
     "loc": "Phòng Diệp",
     "title": "Ảnh và giấy tờ",
-    "text": "Ảnh một người đàn ông mặc áo công nhân Thịnh Phát, mặt sau ghi \"Ba — Cầu Đất 1988\". Giấy khai sinh: Nguyễn Ngọc Diệp, cha Nguyễn Văn Bảy, mẹ Tô Thị Hạnh. Sổ tay ghi \"1 9 8 ?\". Đèn pin và đôi găng tay vải để sẵn.",
+    "text": "Ảnh một người đàn ông mặc áo công nhân Thịnh Phát, mặt sau ghi \"Ba — Cầu Đất 1988\". Giấy khai sinh: Nguyễn Ngọc Diệp, cha Nguyễn Văn Bảy, mẹ Tô Thị Hạnh. Sổ tay ghi \"1 9 8 ?\". Đèn pin và đôi găng tay vải để sẵn. Trên lưng ghế vắt một chiếc áo len cardigan màu kem, cúc sừng 2 lỗ, đủ cả năm cúc, khô và sạch.",
     "kind": "Nhiễu",
-    "gm": "Diệp là con ông Bảy và định mở két. Không phải hung thủ."
+    "gm": "Diệp là con ông Bảy và định mở két. Áo len kem của Diệp còn đủ cúc nên chiếc cúc trong tay nạn nhân không phải của cô. Không phải hung thủ."
    },
    {
     "id": "V2-11",
@@ -929,7 +929,7 @@ window.KBS_CASES["hoa-su"] = {
    ],
    [
     "Xác nhận Hiền",
-    "Cúc áo len màu kem trong tay nạn nhân (T-01, V2-09). Chiếc áo len kem thiếu cúc giấu trong tủ khăn tầng 2 là áo Hiền mặc lúc ăn tối, và Hiền đã thay sang gi-lê. Vết máu trên cầu thang phụ (V1-09) và tiếng bước chân 22:25, 22:50 trước phòng Lan (V2-12). Sổ tay ghi hẹn '22h30 — H' (V2-01)."
+    "Cúc áo len kem trong tay nạn nhân (T-01) khớp chiếc áo len thiếu cúc giấu trong tủ khăn tầng 2 (V2-09). Tối đó có hai người mặc len kem: Hiền và Diệp. Áo của Diệp còn đủ cúc trong phòng cô (V2-10), còn Hiền đã lặng lẽ thay sang gi-lê xám trước 22:58 (lời Quân, Lan, Tư). Vết máu trên cầu thang phụ (V1-09) và tiếng bước chân 22:25, 22:50 trước phòng Lan (V2-12). Sổ tay ghi hẹn '22h30 — H' (V2-01)."
    ],
    [
     "Động cơ",
