@@ -121,7 +121,9 @@
     if (seated === 0) return { ok: false, why: "Chưa ai chọn nhân vật." };
     const unseated = this.s.order.filter((pid) => !this.s.players[pid].charId).length;
     if (unseated) return { ok: false, why: "Còn " + unseated + " người chưa chọn nhân vật." };
-    if (seated < this.c.players && !this.s.allowMissing) return { ok: false, why: "Vụ án cần đủ " + this.c.players + " người (đang có " + seated + ")." };
+    // bắt buộc đủ người theo vụ án; chế độ thiếu người chỉ còn cho bài thử chạy trên máy cục bộ
+    const testMissing = this.s.allowMissing && (root.KBS_TEST_ALLOW_MISSING || (typeof process !== "undefined" && process.env && process.env.KBS_TEST_ALLOW_MISSING));
+    if (seated < this.c.players && !testMissing) return { ok: false, why: "Vụ án cần đủ " + this.c.players + " người (đang có " + seated + ")." };
     return { ok: true };
   };
 

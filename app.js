@@ -11,6 +11,7 @@
   };
   const Q = new URLSearchParams(location.search);
   const DEV = Q.has("dev");
+  if (DEV && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.KBS_TEST_ALLOW_MISSING = true; // chỉ để chạy bài thử
   // chế độ người xem: link có ?xem=<mã bí mật>. Máy chủ phòng băm mã rồi so với dòng dưới, đúng mới cho vào.
   const WATCH = Q.get("xem") || "";
   const WATCH_HASH = "2dc8f04c134cf788ebcaa72f4ed36a5c5e3556e35ccc48ec0f95559276339c07";
@@ -681,7 +682,7 @@
         '<div class="actions"><button class="btn small" data-act="shuffle">Chia vai ngẫu nhiên</button>' +
         '<label class="row" style="gap:6px;font-size:13px">Nhịp chơi <select id="paceSel" class="input" style="width:auto;padding:5px">' +
         '<option value="1">Chuẩn (~150 phút)</option><option value="0.6">Nhanh (~90 phút)</option><option value="0.4">Rất nhanh (~60 phút)</option>' + (DEV ? '<option value="0.03">Thử máy (~5 phút)</option>' : "") + "</select></label>" +
-        '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="allowMissing" ' + (v.allowMissing ? "checked" : "") + "> Cho phép chơi thiếu người (thử nghiệm)</label>" +
+        (window.KBS_TEST_ALLOW_MISSING ? '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="allowMissing" ' + (v.allowMissing ? "checked" : "") + "> Cho phép chơi thiếu người (chỉ khi thử trên máy)</label>" : "") +
         '<label class="row" style="gap:6px;font-size:13px"><input type="checkbox" data-act="lock" ' + (v.locked ? "checked" : "") + "> 🔒 Khóa phòng (đủ người rồi thì khóa, người lạ có mã cũng không vào được)</label></div>" +
         (v.admin ? "" : '<div class="actions"><button class="btn small" data-act="' + (v.watch ? "toPlay" : "toWatch") + '" data-pid="' + PID + '">' + (v.watch ? "🎭 Tôi vào chơi" : "👁 Tôi chỉ xem, không nhận vai") + '</button></div><p class="dim" style="font-size:12px">Ở danh sách người chơi: bấm 👁 để chuyển ai đó thành người xem (không nhận vai, thấy được mọi thứ), bấm ✕ để mời ra khỏi phòng.</p>') +
         '<div class="actions" style="margin-top:12px"><button class="btn primary" data-act="start" ' + (chk.ok ? "" : "disabled") + ">Bắt đầu ván chơi</button><span class='muted' style='font-size:13px'>" + esc(chk.ok ? "Mọi thứ đã sẵn sàng." : chk.why || "") + "</span></div>" +

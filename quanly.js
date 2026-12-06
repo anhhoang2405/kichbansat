@@ -248,7 +248,6 @@
     const u = new URL("index.html", location.href);
     u.searchParams.set("tao", "1"); u.searchParams.set("ten", name);
     if ($("#newWatch").checked) u.searchParams.set("chixem", "1");
-    if ($("#newMissing").checked) u.searchParams.set("thieu", "1");
     if (sig) { u.searchParams.set("signal", sig); u.searchParams.set("dev", "1"); }
     window.open(u.toString(), "_blank");
     log("Đã mở tab tạo phòng mới.");
