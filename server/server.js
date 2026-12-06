@@ -15,7 +15,7 @@ const crypto = require("crypto");
 const { WebSocketServer } = require("ws");
 
 const ROOT = path.join(__dirname, "..");
-const { Engine, createState } = require(path.join(ROOT, "engine.js"));
+const { Engine, createState, applyVariant } = require(path.join(ROOT, "engine.js"));
 const PORT = Number(process.env.PORT || 8787);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const LK = { url: process.env.LIVEKIT_URL || "", key: process.env.LIVEKIT_KEY || "", secret: process.env.LIVEKIT_SECRET || "" };
@@ -236,6 +236,7 @@ async function onHello(ws, msg) {
     const now = Date.now(), cr = (creates.get(ws.ip) || []).filter((t) => now - t < 3600e3);
     if (cr.length >= LIMIT.createPerHour) return sendWs(ws, { t: "rejected", text: "Bạn tạo quá nhiều phòng trong 1 giờ, thử lại sau." });
     cr.push(now); creates.set(ws.ip, cr);
+    applyVariant(c, code); // phòng có bản riêng (VIP đổi hung thủ) thì dùng bản đó
     room = new Room(code, c, createState(code, c.id, pid, pname || "Chủ phòng"));
     if (account) room.engine.s.owner = account; // tài khoản Google của người tạo phòng (chỉ trang quản lý thấy)
     rooms.set(code, room);

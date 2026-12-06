@@ -57,7 +57,13 @@
 
   // ảnh minh họa: images/<vụ án>/<mã>.webp, danh sách ảnh đang có nằm trong manifest.json (thiếu ảnh thì giao diện vẫn chạy)
   const IMG = { have: {} };
-  const img = (key) => (IMG.have[key] ? "images/" + CASE.id + "/" + key + ".webp?v=" + IMG.have[key] : null);
+  // phòng có bản riêng: ảnh <mã phòng>-<mã>.webp nếu có; mã nằm trong imgOwn của bản riêng thì không dùng ảnh bản gốc (vật chứng đã khác)
+  const img = (key) => {
+    const vr = CASE.__variant, vk = vr && vr + "-" + key;
+    if (vk && IMG.have[vk]) return "images/" + CASE.id + "/" + vk + ".webp?v=" + IMG.have[vk];
+    if (vr && (CASE.imgOwn || []).includes(key)) return null;
+    return IMG.have[key] ? "images/" + CASE.id + "/" + key + ".webp?v=" + IMG.have[key] : null;
+  };
   fetch("images/" + CASE.id + "/manifest.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : {})).then((m) => {
     IMG.have = m || {}; renderHome(); if (ui.view) { lastContentKey = ""; render(); }
   }).catch(() => {});
@@ -472,6 +478,7 @@
       store.set("kbs-case", msg.view.caseId);
       const u = new URL(location.href); u.searchParams.set("vu", msg.view.caseId); u.searchParams.set("room", msg.view.code); location.replace(u.toString()); return;
     }
+    if (msg.t === "view" && msg.view && msg.view.code) { const was = CASE.__variant; KbsEngine.applyVariant(CASE, msg.view.code); if (CASE.__variant !== was) lastContentKey = ""; }
     if (msg.t === "view") { ui.view = msg.view; ui.receivedAt = Date.now(); render(); }
     else if (msg.t === "fx") handleFx(msg.fx);
     else if (msg.t === "becomeHost" && client && msg.state && msg.state.hostPid === PID) {
@@ -526,6 +533,7 @@
 
   // ================= HIỂN THỊ PHÒNG =================
   function enterRoom(code) {
+    KbsEngine.applyVariant(CASE, code); // phòng VIP có bản riêng (hung thủ khác)
     $("#home").hidden = true; $("#room").hidden = false;
     $("#caseTitleSmall").textContent = CASE.title;
     $("#caseBrand").textContent = CASE.brand || CASE.title.split(" ").slice(-2).join(" ");
@@ -1312,7 +1320,7 @@
       '<div class="stats"><div class="stat"><b>' + (sanhSum ? sanhSum.online : "…") + '</b>người đang online</div><div class="stat"><b>' + cnt((r) => r.st === "play") + '</b>phòng đang chơi</div><div class="stat"><b>' + cnt((r) => r.st === "wait") + '</b>phòng đang chờ người</div><div class="stat"><b>' + cnt((r) => r.st === "empty") + "</b>phòng trống</div></div></div>" +
       '<div class="lineup-w"><div class="lineup-t">' + CASE.characters.length + ' nghi phạm</div><div class="lineup">' + sus + "</div></div></div>" +
       '<div class="sanh-name"><label for="sanhName">Tên của bạn</label><input id="sanhName" class="input" maxlength="24" placeholder="Ví dụ: Hoàng" autocomplete="nickname"></div>' +
-      (SLOTS.vip.length ? '<h2 class="sec">👑 Phòng VIP <span class="crown">CÓ MẬT KHẨU</span></h2><p class="sub">Dành cho nhóm đủ ' + CASE.players + ' người tự chơi riêng' + (SLOTS.price ? ' · <b style="color:var(--gold)">' + esc(SLOTS.price) + "</b>" : "") + '. Liên hệ để nhận mật khẩu phòng.</p><div class="sgrid">' + vip.map((r, i) => sanhCard(r, "VIP " + (i + 1), true)).join("") + "</div>" : "") +
+      (SLOTS.vip.length ? '<h2 class="sec">👑 Phòng VIP <span class="crown">CÓ MẬT KHẨU</span></h2><p class="sub">Dành cho nhóm đủ ' + CASE.players + ' người tự chơi riêng' + (SLOTS.price ? ' · <b style="color:var(--gold)">' + esc(SLOTS.price) + "</b>" : "") + '. Liên hệ để nhận mật khẩu phòng.' + (CASE.variants ? ' <b>Phòng VIP là bản « Hồ sơ mở lại »: hung thủ khác phòng thường. Đã chơi rồi? Hãy chọn vai khác lần trước.</b>' : '') + '</p><div class="sgrid">' + vip.map((r, i) => sanhCard(r, "VIP " + (i + 1), true)).join("") + "</div>" : "") +
       '<h2 class="sec">🚪 Phòng thường <span class="dim">miễn phí</span></h2><div class="filters">' + [["all", "Tất cả"], ["seat", "Còn ghế"], ["play", "Đang chơi"], ["empty", "Trống"]].map(([k, t]) => '<button class="chip' + (sanhFilter === k ? " on" : "") + '" data-sfilter="' + k + '">' + t + "</button>").join("") + "</div>" +
       '<div class="sgrid">' + free.map((r, i) => (pass(r) ? sanhCard(r, "Phòng " + (i + 1)) : "")).join("") + "</div>" +
       '<div class="note">Mỗi phòng tối đa ' + CASE.players + ' người. Phòng đang chơi không nhận thêm người. Riêng phòng VIP cho tối đa 2 người xem (cần mật khẩu).</div>';

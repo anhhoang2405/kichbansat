@@ -8,7 +8,7 @@
     { name: "Phòng ăn", x: 40, y: 180, w: 170, h: 120, extra: "table" },
     { name: "Bếp", loc: "Bếp", x: 210, y: 180, w: 180, h: 120, extra: "backdoor" },
     { name: "Phòng chú Tư", loc: "Phòng Tư", x: 210, y: 300, w: 100, h: 70, small: true },
-    { name: "Nhà kho", x: 310, y: 300, w: 80, h: 70, small: true },
+    { name: "Nhà kho", loc: "Nhà kho", x: 310, y: 300, w: 80, h: 70, small: true },
   ];
   const F2 = [
     { name: "Phòng Quân", loc: "Phòng Quân", x: 130, y: 40, w: 130, h: 95 },

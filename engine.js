@@ -401,6 +401,19 @@
     return v;
   };
 
-  root.KbsEngine = { createState, Engine };
+  // Biến thể theo phòng (vd. mỗi phòng VIP một hung thủ): caseData.variants[mã phòng] ghi đè vài phần của vụ.
+  // Sửa thẳng vào caseData (giữ bản gốc ở __base để đổi phòng thì trả lại), trả về chính caseData.
+  function applyVariant(c, code) {
+    if (!c || !c.variants) return c;
+    const key = (c.variantOf || {})[code] || code, want = c.variants[key] ? key : "";
+    if ((c.__variant || "") === want) return c;
+    if (!c.__base) { c.__base = {}; Object.values(c.variants).forEach((v) => Object.keys(v).forEach((k) => { if (!(k in c.__base)) c.__base[k] = c[k]; })); }
+    Object.keys(c.__base).forEach((k) => { c[k] = c.__base[k]; });
+    if (want) Object.keys(c.variants[want]).forEach((k) => { c[k] = c.variants[want][k]; });
+    c.__variant = want;
+    return c;
+  }
+
+  root.KbsEngine = { createState, Engine, applyVariant };
   if (typeof module !== "undefined") module.exports = root.KbsEngine;
 })(typeof window !== "undefined" ? window : globalThis);

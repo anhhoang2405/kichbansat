@@ -139,6 +139,18 @@ def main():
     E = check(c)
     if E:
         print("LỖI (%d):" % len(E)); [print(" -", e) for e in E]; sys.exit(1)
+    # biến thể theo phòng (vd. phòng VIP đổi hung thủ): tools/vu-an/bien-the/<mã>-<PHÒNG>.json, chỉ chứa phần đổi
+    import glob, copy
+    for vp in sorted(glob.glob(os.path.join(ROOT, "tools", "vu-an", "bien-the", c["id"] + "-*.json"))):
+        v = json.load(open(vp, encoding="utf-8")); room = v.pop("room")
+        for i, e in enumerate(v.get("solution", {}).get("epilogue", [])):
+            e.setdefault("audio", room + "-epi-" + str(i)); e.setdefault("mood", "calm")  # câu mới chưa thu giọng thì đọc bằng giọng trình duyệt
+        m = copy.deepcopy(c); m.update(copy.deepcopy(v))
+        VE = check(m)
+        if VE:
+            print("LỖI biến thể %s (%d):" % (room, len(VE))); [print(" -", e) for e in VE]; sys.exit(1)
+        for r in v.pop("rooms", [room]): c.setdefault("variantOf", {})[r] = room  # một bản riêng dùng cho nhiều phòng
+        c.setdefault("variants", {})[room] = v
     finish(c)
     if khoa: js = locked_js(c, khoa)
     else: js = "// Sinh tự động bởi tools/make_case.py từ tools/vu-an/" + c["id"] + ".json — sửa file JSON rồi chạy lại.\nwindow.KBS_CASES = window.KBS_CASES || {};\nwindow.KBS_CASES[" + json.dumps(c["id"]) + "] = " + json.dumps(c, ensure_ascii=False, indent=1) + ";\n"

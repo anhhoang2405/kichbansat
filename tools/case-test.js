@@ -1,12 +1,12 @@
 // Chơi thử tự động một vụ án từ đầu tới cuối bằng luật chơi thật (không cần trình duyệt).
 //   node tools/case-test.js <mã vụ>
 global.window = globalThis;
-const id = process.argv[2] || "hoa-su";
+const id = process.argv[2] || "hoa-su", ROOMC = process.argv[3] || "ABCDE"; // tham số 2: mã phòng (thử bản riêng, vd. HSVIP1)
 require("../cases/" + id + ".js");
-const { createState, Engine } = require("../engine.js");
-const C = window.KBS_CASES[id];
+const { createState, Engine, applyVariant } = require("../engine.js");
+const C = applyVariant(window.KBS_CASES[id], ROOMC);
 const fail = (m) => { console.error("HỎNG:", m); process.exit(1); };
-const s = createState("ABCDE", id, "h", "Host");
+const s = createState(ROOMC, id, "h", "Host");
 const e = new Engine(C, s);
 for (let i = 1; i < C.players; i++) e.join("p" + i, "Người " + i);
 e.shuffleSeats();
