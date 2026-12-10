@@ -16,8 +16,8 @@ export HOME="${HOME:-/root}"
 
 IP="$(curl -fsS4 https://api.ipify.org || curl -fsS4 https://ifconfig.me)"
 DASH="${IP//./-}"
-DOMAIN="${DOMAIN:-$DASH.sslip.io}"
-LKDOMAIN="${LKDOMAIN:-lk.$DASH.sslip.io}"
+DOMAIN="${DOMAIN:-game.kichbansat.online}"
+LKDOMAIN="${LKDOMAIN:-thoai.kichbansat.online}"
 echo "IP: $IP  web: $DOMAIN  thoại: $LKDOMAIN"
 
 # --- gói cần thiết ---
