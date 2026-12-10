@@ -65,6 +65,67 @@ function checkKey(ws, k) {
 }
 const BLOCKED_TEXT = "Nhập sai mã quá nhiều lần. Thử lại sau 15 phút.";
 
+// ================= KHÓA TRUY CẬP WEB (bật/tắt từ trang quản lý, lưu ở DATA_DIR/site.json) =================
+const SITE_FILE = path.join(DATA_DIR, "site.json");
+let siteCache = null;
+function siteData() {
+  if (siteCache) return siteCache;
+  try { siteCache = JSON.parse(fs.readFileSync(SITE_FILE, "utf8")); } catch (e) { siteCache = { locked: false, ver: 0 }; }
+  return siteCache;
+}
+function siteSave(d) {
+  siteCache = d;
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(SITE_FILE, JSON.stringify(d), { mode: 0o600 });
+}
+function siteHasPass(d) { d = d || siteData(); return !!(d && d.salt && d.hash); }
+function siteInfo() { const d = siteData(); return { locked: !!d.locked, hasPass: siteHasPass(d), at: d.at || "" }; }
+function siteSign(d) {
+  if (!d || !d.secret) return "";
+  const sig = crypto.createHmac("sha256", Buffer.from(d.secret, "base64")).update("kbs-site:" + (d.ver || 0)).digest("hex");
+  return (d.ver || 0) + "." + sig;
+}
+function siteTokenOk(tok) {
+  const d = siteData();
+  if (!d.locked) return true;
+  if (!tok || typeof tok !== "string" || !d.secret) return false;
+  const expected = siteSign(d);
+  const a = Buffer.from(tok), b = Buffer.from(expected);
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
+}
+function siteCheckPass(ws, p) {
+  if (blocked(ws.ip)) return "blocked";
+  const d = siteData();
+  if (!siteHasPass(d) || !p || typeof p !== "string" || p.length > 200) { failed(ws.ip); return "bad"; }
+  const h = crypto.scryptSync(p.trim(), Buffer.from(d.salt, "base64"), 32, { N: 16384, r: 8, p: 1 });
+  if (crypto.timingSafeEqual(h, Buffer.from(d.hash, "base64"))) return "ok";
+  failed(ws.ip); return "bad";
+}
+function siteSetPass(custom) {
+  const A = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"; let p = "";
+  if (custom) p = String(custom).trim().slice(0, 60);
+  else { for (let i = 0; i < 8; i++) p += A[crypto.randomInt(A.length)]; p = p.slice(0, 4) + "-" + p.slice(4); }
+  const d = Object.assign({}, siteData());
+  const salt = crypto.randomBytes(16), hash = crypto.scryptSync(p, salt, 32, { N: 16384, r: 8, p: 1 });
+  d.salt = salt.toString("base64"); d.hash = hash.toString("base64");
+  if (!d.secret) d.secret = crypto.randomBytes(32).toString("base64");
+  d.ver = (d.ver || 0) + 1; d.at = new Date().toISOString();
+  siteSave(d);
+  return p;
+}
+function broadcastSiteLock() {
+  const info = siteInfo();
+  adminBroadcast(Object.assign({ t: "siteLock" }, info));
+  sockets.forEach((ws) => {
+    if (ws.isAdmin || ws.siteBypass || ws.room) return;
+    if (info.locked) {
+      if (!siteTokenOk(ws.siteToken)) { ws.wantLobby = false; ws.lastSum = null; ws.siteLocked = true; sendWs(ws, { t: "needSitePass" }); }
+    } else if (ws.siteLocked) {
+      ws.siteLocked = false; sendWs(ws, { t: "siteOpen" });
+    }
+  });
+}
+
 // ================= ĐĂNG NHẬP GOOGLE (bắt buộc với người tạo phòng nếu config.js có KBS_GOOGLE_CLIENT_ID) =================
 let gcid = { v: "", at: 0 };
 function googleClientId() {
@@ -210,6 +271,10 @@ async function onHello(ws, msg) {
   const pid = String(msg.pid || "").slice(0, 40), pname = String(msg.name || "").slice(0, 24);
   if (!code || !pid) return sendWs(ws, { t: "rejected", text: "Thiếu mã phòng." });
   let room = rooms.get(code);
+  const inRoom = !!(room && (room.engine.s.players[pid] || room.engine.isWatcher(pid)));
+  if (siteData().locked && !msg.watch && !inRoom && !siteTokenOk(msg.siteToken)) {
+    return sendWs(ws, { t: "needSitePass", text: "Website đang khóa riêng tư. Hãy nhập mật khẩu để truy cập." });
+  }
   const slot = slotOf(code);
   if (slot && room && room.onlineOthers() === 0 && Date.now() - room.aloneSince > 20000 && (room.engine.s.phase < 0 || (room.engine.phaseDef() || {}).final)) { closeRoom(room); room = null; } // phòng cố định bỏ trống: dọn để mở ván mới
   if (slot && slot.vip && !msg.watch && !(room && (room.engine.s.players[pid] || room.engine.isWatcher(pid)))) {
@@ -386,13 +451,56 @@ function onMessage(ws, msg) {
   switch (msg.t) {
     case "ping": return sendWs(ws, { t: "pong" });
     case "hello": return onHello(ws, msg);
-    case "lobby": ws.lobbyId = String(msg.id || "").slice(0, 40) || null; ws.wantLobby = true; return sendWs(ws, { t: "sum", s: lobbySummary() });
+    case "siteCheck": {
+      if (msg.watch && okKey(msg.watch)) { ws.siteBypass = true; ws.siteLocked = false; return sendWs(ws, { t: "siteStatus", locked: false, ok: true }); }
+      const d = siteData();
+      if (!d.locked) { ws.siteLocked = false; return sendWs(ws, { t: "siteStatus", locked: false, ok: true }); }
+      if (siteTokenOk(msg.siteToken)) { ws.siteToken = msg.siteToken; ws.siteLocked = false; return sendWs(ws, { t: "siteStatus", locked: true, ok: true }); }
+      ws.siteLocked = true; return sendWs(ws, { t: "siteStatus", locked: true, ok: false });
+    }
+    case "siteUnlock": {
+      const d = siteData();
+      if (!d.locked) { ws.siteLocked = false; return sendWs(ws, { t: "siteUnlock", ok: true }); }
+      if (!siteHasPass(d)) return sendWs(ws, { t: "siteUnlock", ok: false, text: "Quản lý chưa đặt mật khẩu web." });
+      const ck = siteCheckPass(ws, msg.pass);
+      if (ck !== "ok") return sendWs(ws, { t: "siteUnlock", ok: false, text: ck === "blocked" ? BLOCKED_TEXT : "Mật khẩu truy cập không đúng." });
+      const token = siteSign(d); ws.siteToken = token; ws.siteLocked = false;
+      return sendWs(ws, { t: "siteUnlock", ok: true, token });
+    }
+    case "lobby": {
+      if (msg.watch && okKey(msg.watch)) ws.siteBypass = true;
+      if (siteData().locked && !ws.isAdmin && !ws.siteBypass && !siteTokenOk(msg.siteToken || ws.siteToken)) {
+        ws.wantLobby = false; ws.siteLocked = true; return sendWs(ws, { t: "needSitePass" });
+      }
+      if (msg.siteToken) ws.siteToken = msg.siteToken;
+      ws.siteLocked = false; ws.lobbyId = String(msg.id || "").slice(0, 40) || null; ws.wantLobby = true;
+      return sendWs(ws, { t: "sum", s: lobbySummary() });
+    }
     case "voiceToken": { const r = ws.room; if (!r || r.conns[ws.pid] !== ws) return sendWs(ws, { t: "voiceToken", err: "not-in-room" }); return sendWs(ws, Object.assign({ t: "voiceToken" }, voiceToken(r, ws.pid) || { err: "no-voice" })); }
     case "admin": {
       const ck = checkKey(ws, msg.key);
       if (ck !== "ok") return sendWs(ws, { t: "adminErr", text: ck === "blocked" ? BLOCKED_TEXT : "Mã quản lý không đúng." });
       ws.isAdmin = true; ws.wantLobby = true;
-      sendWs(ws, { t: "adminOk" }); sendWs(ws, { t: "slots", slots: slotsForAdmin() }); sendAdminRooms(ws, true); return;
+      sendWs(ws, { t: "adminOk" }); sendWs(ws, { t: "slots", slots: slotsForAdmin() }); sendWs(ws, Object.assign({ t: "siteLock" }, siteInfo())); sendAdminRooms(ws, true); sendWs(ws, { t: "sum", s: lobbySummary() }); return;
+    }
+    case "siteLock": {
+      if (!ws.isAdmin) return;
+      const d = Object.assign({}, siteData());
+      if (msg.on && !siteHasPass(d)) return sendWs(ws, { t: "siteLockErr", text: "Hãy đặt mật khẩu web trước khi bật khóa." });
+      d.locked = !!msg.on; d.at = new Date().toISOString();
+      try { siteSave(d); } catch (e) { return sendWs(ws, { t: "siteLockErr", text: "Máy chủ không lưu được trạng thái khóa." }); }
+      log(d.locked ? "đã BẬT khóa web" : "đã TẮT khóa web");
+      return broadcastSiteLock();
+    }
+    case "sitePass": {
+      if (!ws.isAdmin) return;
+      const custom = msg.pass ? String(msg.pass).trim() : "";
+      if (custom && (custom.length < 4 || custom.length > 60)) return sendWs(ws, { t: "sitePass", err: "Mật khẩu web phải dài từ 4 đến 60 ký tự." });
+      let pass; try { pass = siteSetPass(custom); } catch (e) { return sendWs(ws, { t: "sitePass", err: "Máy chủ không lưu được mật khẩu web." }); }
+      if (msg.lockNow) { const d = Object.assign({}, siteData(), { locked: true, at: new Date().toISOString() }); try { siteSave(d); } catch (e) {} }
+      log("đổi mật khẩu khóa web");
+      sendWs(ws, { t: "sitePass", pass });
+      return broadcastSiteLock();
     }
     case "setKey": { // đổi mã quản lý: phải đưa đúng mã hiện tại
       const ck = checkKey(ws, msg.key);

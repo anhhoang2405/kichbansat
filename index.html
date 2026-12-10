@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap&subset=vietnamese" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=202612102103">
+<link rel="stylesheet" href="style.css?v=202612102225">
 </head>
 <body>
 <canvas id="rain"></canvas>
@@ -17,6 +17,22 @@
 <div id="grain"></div>
 <div id="black"></div>
 <div id="flash"></div>
+
+<div id="siteGate" class="site-gate" hidden>
+  <div class="panel site-gate-box">
+    <div id="sgWait" class="muted" style="padding:18px 0">Đang kiểm tra kết nối máy chủ…</div>
+    <div id="sgForm" hidden>
+      <h2>🔒 Website đang khóa riêng tư</h2>
+      <p class="muted" style="margin:0;font-size:14px">Nhập mật khẩu truy cập do chủ web cung cấp để vào chơi.</p>
+      <div class="sg-row">
+        <input id="sgPass" class="input" type="password" maxlength="60" autocomplete="off" placeholder="Mật khẩu truy cập">
+        <button id="sgEye" class="btn small ghost" type="button" title="Hiện / ẩn mật khẩu">👁</button>
+      </div>
+      <div id="sgErr" class="sg-err"></div>
+      <button id="sgBtn" class="btn primary" type="button">Mở khóa vào web</button>
+    </div>
+  </div>
+</div>
 
 <div id="app">
   <!-- ========== TRANG CHỦ ========== -->
@@ -143,10 +159,10 @@
 <script src="map.js?v=202612102045"></script>
 <script src="audio.js?v=202612062300"></script>
 <script src="config.js?v=202612102030"></script>
-<script src="net.js?v=202612062300"></script>
-<script src="lobby.js?v=202612062300"></script>
+<script src="net.js?v=202612102225"></script>
+<script src="lobby.js?v=202612102225"></script>
 <script src="voice.js?v=202612062300"></script>
 <script src="voice-lk.js?v=202612062300"></script>
-<script src="app.js?v=202612102143"></script>
+<script src="app.js?v=202612102225"></script>
 </body>
 </html>

@@ -2,14 +2,39 @@
 // Không có máy chủ riêng: máy nào giữ được mã "sảnh" thì làm sổ ghi chung, các máy khác nối vào báo tình hình.
 // Máy giữ sổ tắt trang thì các máy còn lại tự tranh nhau giữ lại.
 (function () {
-  // có máy chủ thật: máy chủ tự biết mọi phòng, trang chỉ cần nghe bảng tổng hợp
+  // có máy chủ thật: máy chủ tự biết mọi phòng, trang chỉ cần nghe bảng tổng hợp (và kiểm tra khóa web)
   if (window.KbsNet && KbsNet.mode === "server") {
     let sock = null;
+    const getTok = () => { try { return localStorage.getItem("kbs-site-token") || undefined; } catch (e) { return undefined; } };
+    const setTok = (v) => { try { if (v) localStorage.setItem("kbs-site-token", v); else localStorage.removeItem("kbs-site-token"); } catch (e) {} };
     window.KbsLobby = {
-      start(me, onUpdate) {
+      start(me, onUpdate, opts) {
         if (sock) return;
-        sock = new KbsNet.Sock({ onOpen() { sock.raw({ t: "lobby", id: me }); }, onMessage(m) { if (m.t === "sum" && onUpdate) onUpdate(m.s); } });
+        opts = opts || {};
+        const joinLobby = () => sock.raw({ t: "lobby", id: me, siteToken: getTok(), watch: opts.watch || undefined });
+        sock = new KbsNet.Sock({
+          onOpen() {
+            if (opts.onSiteLock || opts.onSiteOpen) sock.raw({ t: "siteCheck", siteToken: getTok(), watch: opts.watch || undefined });
+            else joinLobby();
+          },
+          onMessage(m) {
+            if (m.t === "sum" && onUpdate) { onUpdate(m.s); return; }
+            if (m.t === "siteStatus") {
+              if (m.ok) { opts.onSiteOpen && opts.onSiteOpen(); joinLobby(); }
+              else { setTok(null); opts.onSiteLock && opts.onSiteLock(); }
+              return;
+            }
+            if (m.t === "siteUnlock") {
+              if (m.ok) { if (m.token) setTok(m.token); opts.onSiteResult && opts.onSiteResult(true); joinLobby(); }
+              else opts.onSiteResult && opts.onSiteResult(false, m.text);
+              return;
+            }
+            if (m.t === "needSitePass") { setTok(null); opts.onSiteLock && opts.onSiteLock(m.text); return; }
+            if (m.t === "siteOpen") { opts.onSiteOpen && opts.onSiteOpen(); joinLobby(); return; }
+          },
+        });
       },
+      unlockSite(pass) { return !!(sock && sock.raw({ t: "siteUnlock", pass })); },
       update() {}, isDir: () => false,
     };
     return;

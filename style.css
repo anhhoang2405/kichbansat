@@ -388,6 +388,16 @@ body.watching #chatform, body.watching #micBtn, body.watching #voicebar { displa
 .donate-top { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; font-size: 13px; }
 .donate-top[hidden] { display: none; }
 
+/* màn hình khóa truy cập web */
+.site-gate { position: fixed; inset: 0; z-index: 9998; background: radial-gradient(circle at 50% 30%, #1c161d, #0b0a0c 72%); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.site-gate[hidden] { display: none; }
+.site-gate-box { width: 100%; max-width: 400px; padding: 26px 22px; text-align: center; }
+.site-gate-box h2 { font-family: var(--serif); margin: 0 0 8px; font-size: 24px; color: var(--gold); }
+.site-gate-box .sg-row { display: flex; gap: 6px; margin-top: 14px; }
+.site-gate-box .sg-row .input { flex: 1; text-align: center; font-size: 17px; padding: 10px; }
+.site-gate-box .sg-err { min-height: 20px; margin: 10px 0 6px; color: #ff7b7b; font-size: 13px; }
+.site-gate-box .btn.primary { width: 100%; justify-content: center; }
+
 /* ---------- Sảnh chờ (phòng cố định + VIP) ---------- */
 .home-grid.solo { grid-template-columns: 1fr; max-width: 560px; margin: 0 auto; }
 .sanh { margin: 0 0 22px; text-align: left; }

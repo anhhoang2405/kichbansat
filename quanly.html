@@ -70,6 +70,14 @@
   details.tools { margin-top: 22px; }
   details.tools summary { cursor: pointer; color: var(--muted); font-size: 14px; }
   details.tools .panel { padding: 12px 14px; margin-top: 10px; }
+  .site-bar { padding: 12px 14px; margin: 0 0 12px; display: flex; flex-direction: column; gap: 8px; border-color: rgba(201,164,92,.35); }
+  .site-bar[hidden] { display: none; }
+  .site-bar.locked { border-color: rgba(220,90,100,.6); background: linear-gradient(160deg, rgba(80,22,28,.45), rgba(24,21,26,.92)); }
+  .site-bar .srow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .site-bar .input { flex: 1; min-width: 200px; }
+  .site-pass-out { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; background: rgba(201,164,92,.1); border: 1px solid rgba(201,164,92,.45); font-size: 13px; }
+  .site-pass-out[hidden] { display: none; }
+  .site-pass-out b { font-size: 18px; letter-spacing: 2px; color: var(--gold); font-family: ui-monospace, Consolas, monospace; user-select: all; }
   #log { font-size: 12px; opacity: .6; margin-top: 14px; max-height: 120px; overflow: auto; }
   @media (max-width: 900px) {
     .qmain { grid-template-columns: 1fr; }
@@ -110,6 +118,21 @@
       <button id="annAllBtn" class="btn small gold">Gửi tất cả</button>
       <button id="cleanBtn" class="btn small ghost">🧹 Đóng phòng bỏ hoang</button>
     </div>
+    <div id="siteLockBar" class="panel site-bar" hidden>
+      <div class="srow">
+        <span id="siteLockChip" class="chip2 wait">🔓 Web đang mở</span>
+        <button id="siteLockToggle" class="btn small primary">🔒 Khóa web</button>
+        <input id="sitePassIn" class="input" maxlength="60" autocomplete="off" placeholder="Đặt mật khẩu web (4–60 ký tự, để trống = tạo ngẫu nhiên)">
+        <button id="sitePassBtn" class="btn small gold">🔑 Đặt / Đổi MK</button>
+      </div>
+      <div id="sitePassOut" class="site-pass-out" hidden>
+        <span>Mật khẩu web mới:</span>
+        <b id="sitePassVal"></b>
+        <button id="sitePassCopy" class="btn small gold">📋 Chép</button>
+        <span class="dim">Gửi cho bạn bè để vào web. Mật khẩu cũ lập tức hết tác dụng (ván đang chơi giữ nguyên).</span>
+      </div>
+      <div id="siteLockMeta" class="dim" style="font-size:12px"></div>
+    </div>
     <div class="qmain">
       <div id="grid"></div>
       <div id="detail" class="panel detail"></div>
@@ -142,8 +165,8 @@
 <script>window.Peer || document.write('<script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.5/dist/peerjs.min.js"><\/script>')</script>
 <script src="config.js?v=202612102030"></script>
 <script src="slots.js?v=5"></script>
-<script src="net.js?v=202612060546"></script>
-<script src="lobby.js?v=202612060546"></script>
-<script src="quanly.js?v=202612102045"></script>
+<script src="net.js?v=202612102225"></script>
+<script src="lobby.js?v=202612102225"></script>
+<script src="quanly.js?v=202612102225"></script>
 </body>
 </html>

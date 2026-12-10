@@ -71,6 +71,33 @@
   };
   let host = null, engine = null, client = null, hostTimer = null, hostingBeat = null;
   const SERVER = KbsNet.mode === "server"; // có máy chủ thật: mọi người (kể cả chủ phòng) chỉ là người chơi nối tới máy chủ
+  // màn hình khóa truy cập web (khi quản lý bật khóa web trên máy chủ)
+  function showSiteGate(mode, msg) {
+    const g = $("#siteGate"); if (!g) return;
+    g.hidden = false;
+    $("#sgWait").hidden = mode !== "wait";
+    $("#sgForm").hidden = mode === "wait";
+    if (mode !== "wait") {
+      $("#sgErr").textContent = msg || "";
+      $("#sgBtn").disabled = false;
+      setTimeout(() => { const p = $("#sgPass"); if (p) p.focus(); }, 40);
+    }
+  }
+  function hideSiteGate() { const g = $("#siteGate"); if (g) g.hidden = true; }
+  if (SERVER && !WATCH) showSiteGate("wait");
+  if ($("#sgBtn")) {
+    const submitSite = () => {
+      const p = $("#sgPass").value.trim();
+      if (!p) { $("#sgPass").focus(); return; }
+      $("#sgErr").textContent = ""; $("#sgBtn").disabled = true;
+      if (!KbsLobby.unlockSite || !KbsLobby.unlockSite(p)) {
+        $("#sgBtn").disabled = false; $("#sgErr").textContent = "Đang kết nối máy chủ, thử lại sau vài giây…";
+      }
+    };
+    $("#sgBtn").onclick = submitSite;
+    $("#sgPass").addEventListener("keydown", (e) => { if (e.key === "Enter") submitSite(); });
+    $("#sgEye").onclick = () => { const i = $("#sgPass"); i.type = i.type === "password" ? "text" : "password"; i.focus(); };
+  }
   const TAB = Math.random().toString(36).slice(2, 8);
   addEventListener("pagehide", () => { const h = store.get("kbs-hosting", null); if (h && h.tab === TAB) store.del("kbs-hosting"); });
 
@@ -488,6 +515,7 @@
       create: create ? CASE : null,
       auth: create ? AUTH : null,
       vip: store.sget("kbs-vip-" + code) || null,
+      onNeedSitePass(text) { try { localStorage.removeItem("kbs-site-token"); } catch (e) {} try { client.close(); } catch (e) {} client = null; forgetRoom(); $("#room").hidden = true; $("#home").hidden = false; showSiteGate("ask", text); },
       onNeedVip(text) { try { client.close(); } catch (e) {} client = null; askVip(code, text, () => startClient(code, name, watch, create), () => { forgetRoom(); goHome(); }); },
       onNeedLogin(text) { store.del("kbs-gtok"); try { sessionStorage.removeItem("kbs-gtok"); } catch (e) {} try { client.close(); } catch (e) {} forgetRoom(); store.sset("kbs-rejected", text + " Bấm Tạo phòng lần nữa để đăng nhập."); goHome(); },
       onTaken() { try { client.close(); } catch (e) {} startClient(KbsNet.randomCode(), name, null, true); }, // mã ngẫu nhiên trùng phòng khác: lấy mã mới
@@ -1435,7 +1463,15 @@
     if (!$("#nameIn").value.trim()) { $("#homeErr").textContent = "Nhập tên của bạn rồi bấm Vào phòng."; $("#nameIn").focus(); return; }
     $("#joinBtn").click();
   });
-  lobbyReport(); KbsLobby.start(PID, renderLobby);
+  lobbyReport(); KbsLobby.start(PID, renderLobby, {
+    watch: WATCH || undefined,
+    onSiteLock(msg) { if (!ui.view) showSiteGate("ask", msg); },
+    onSiteOpen() { hideSiteGate(); },
+    onSiteResult(ok, text) {
+      if (ok) { if ($("#sgPass")) $("#sgPass").value = ""; hideSiteGate(); }
+      else { if ($("#sgBtn")) $("#sgBtn").disabled = false; if ($("#sgErr")) $("#sgErr").textContent = text || "Mật khẩu không đúng."; if ($("#sgPass")) { $("#sgPass").select(); $("#sgPass").focus(); } }
+    },
+  });
   setInterval(lobbyReport, 3000);
   window.__kbs = { ui, get engine() { return engine; }, get host() { return host; }, get client() { return client; } }; // để thử nghiệm
 })();

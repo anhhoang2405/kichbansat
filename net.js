@@ -319,15 +319,17 @@
   };
   Sock.prototype.close = function () { this.closed = true; clearInterval(this.beat); clearTimeout(this.retryTimer); try { this.ws && this.ws.close(); } catch (e) {} };
 
+  function siteToken() { try { return localStorage.getItem("kbs-site-token") || undefined; } catch (e) { return undefined; } }
   // người chơi (kể cả chủ phòng) nối tới máy chủ; handlers.create = dữ liệu vụ án khi tạo phòng mới
   function ServerClient(code, pid, name, handlers) {
     this.code = code; this.pid = pid; this.name = name; this.h = handlers; this.watch = handlers.watch; this.create = handlers.create || null; this.got = false;
     const self = this;
     this.sock = new Sock({
-      onOpen() { self.sock.raw({ t: "hello", room: self.code, pid: self.pid, name: self.name, watch: self.watch || undefined, create: self.got ? undefined : self.create || undefined, auth: self.got || !self.create ? undefined : self.h.auth || undefined, vip: self.h.vip || undefined }); },
+      onOpen() { self.sock.raw({ t: "hello", room: self.code, pid: self.pid, name: self.name, watch: self.watch || undefined, siteToken: siteToken(), create: self.got ? undefined : self.create || undefined, auth: self.got || !self.create ? undefined : self.h.auth || undefined, vip: self.h.vip || undefined }); },
       onStatus(s) { if (s === "connecting" && self.got) return; self.h.onStatus(s); },
       onMessage(m) {
         if (m.t === "taken") { self.h.onTaken && self.h.onTaken(); return; }
+        if (m.t === "needSitePass") { self.close(); self.h.onNeedSitePass && self.h.onNeedSitePass(m.text); return; }
         if (m.t === "needVip") { self.close(); self.h.onNeedVip && self.h.onNeedVip(m.text); return; }
         if (m.t === "needLogin") { self.close(); self.h.onNeedLogin && self.h.onNeedLogin(m.text); return; }
         if (m.t === "view" && !self.got) { self.got = true; self.create = null; }

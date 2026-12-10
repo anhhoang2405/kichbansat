@@ -18,8 +18,10 @@
     $("#login").hidden = true; $("#main").hidden = false; $("#logoutBtn").hidden = false;
     open();
     setInterval(render, 1000);
-    KbsLobby.update({ kind: "admin", admin: true });
-    KbsLobby.start("quanly", (sum) => { $("#sVisit").textContent = sum.online; });
+    if (KbsNet.mode !== "server") {
+      KbsLobby.update({ kind: "admin", admin: true });
+      KbsLobby.start("quanly", (sum) => { $("#sVisit").textContent = sum.online; });
+    }
   }
   $("#loginBtn").onclick = () => login($("#keyIn").value.trim());
   $("#keyIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#loginBtn").click(); });
@@ -29,17 +31,35 @@
   function setNet(t, ok) { const el = $("#netState"); el.textContent = t; el.style.background = ok ? "rgba(60,160,90,.35)" : "rgba(180,60,60,.35)"; }
 
   // có máy chủ thật: hỏi thẳng máy chủ danh sách phòng và gửi lệnh qua máy chủ
-  let sock = null;
+  let sock = null, siteState = { locked: false, hasPass: false, at: "" }, lastSitePass = "";
+  function renderSiteLock() {
+    const bar = $("#siteLockBar"); if (!bar) return;
+    bar.hidden = false;
+    bar.classList.toggle("locked", !!siteState.locked);
+    const chip = $("#siteLockChip");
+    chip.className = "chip2 " + (siteState.locked ? "play" : "wait");
+    chip.textContent = siteState.locked ? "🔒 Web đang khóa (cần mật khẩu)" : "🔓 Web đang mở";
+    const btn = $("#siteLockToggle");
+    btn.textContent = siteState.locked ? "🔓 Mở khóa web" : "🔒 Khóa web";
+    btn.className = "btn small " + (siteState.locked ? "gold" : "primary");
+    const out = $("#sitePassOut");
+    if (lastSitePass) { out.hidden = false; $("#sitePassVal").textContent = lastSitePass; } else out.hidden = true;
+    $("#siteLockMeta").textContent = (siteState.hasPass ? "Đã có mật khẩu web" : "Chưa đặt mật khẩu web") + (siteState.at ? " · Cập nhật lúc " + when(siteState.at) : "") + " · Bật khóa sẽ chặn người mới và sảnh chờ (ván đang chơi giữ nguyên).";
+  }
   function openServer() {
     setNet("Đang kết nối…", false);
     sock = new KbsNet.Sock({
       onOpen() { sock.raw({ t: "admin", key: KEY }); },
       onStatus(s) { if (s === "lost") setNet("Mất kết nối với máy chủ, đang thử lại…", false); },
       onMessage(m) {
+        if (m.t === "sum") { $("#sVisit").textContent = m.s.online; return; }
+        if (m.t === "siteLock") { siteState = m; renderSiteLock(); return; }
+        if (m.t === "siteLockErr") { alert(m.text); return; }
+        if (m.t === "sitePass") { if (m.err) alert(m.err); else { lastSitePass = m.pass; log("Đã cập nhật mật khẩu khóa web."); renderSiteLock(); } return; }
         if (m.t === "setKey") { $("#keyMsg").textContent = m.ok ? "✓ Đã đổi mã. Từ giờ đăng nhập và link xem bí mật dùng mã mới." : m.text; if (m.ok) { KEY = $("#newKey1").value; try { localStorage.setItem("kbs-admin-key", KEY); } catch (e) {} $("#newKey1").value = $("#newKey2").value = ""; } return; }
         if (m.t === "slots") { SLOTS = m.slots || {}; lastDetail = ""; render(); return; }
         if (m.t === "vipPass") { if (m.err) alert(m.err); else { newPass[m.code] = m.pass; log("Đã đổi mật khẩu " + m.code + "."); lastDetail = ""; render(); } return; }
-        if (m.t === "adminOk") { $("#keyBox").hidden = false; setNet("● Đang theo dõi mọi phòng trên máy chủ", true); log("Trang quản lý đã sẵn sàng."); return; }
+        if (m.t === "adminOk") { $("#keyBox").hidden = false; renderSiteLock(); setNet("● Đang theo dõi mọi phòng trên máy chủ", true); log("Trang quản lý đã sẵn sàng."); return; }
         if (m.t === "adminErr") { // sai mã: về ô đăng nhập
           try { localStorage.removeItem("kbs-admin-key"); } catch (e) {}
           sock.close(); $("#main").hidden = true; $("#login").hidden = false; $("#loginErr").textContent = m.text; return;
@@ -60,6 +80,33 @@
     if (a !== b) { $("#keyMsg").textContent = "Hai lần nhập mã mới không khớp."; return; }
     if (!sock || !sock.send({ t: "setKey", key: KEY, newKey: a })) { $("#keyMsg").textContent = "Đang mất kết nối với máy chủ, thử lại sau."; return; }
     $("#keyMsg").textContent = "Đang đổi…";
+  };
+  // bật/tắt khóa web và đặt/đổi mật khẩu truy cập web
+  $("#siteLockToggle").onclick = () => {
+    if (!sock) return;
+    if (!siteState.locked && !siteState.hasPass) {
+      const p = $("#sitePassIn").value.trim();
+      if (p && p.length < 4) { alert("Mật khẩu web phải dài ít nhất 4 ký tự."); return; }
+      if (!confirm(p ? 'Đặt mật khẩu "' + p + '" và bật khóa web ngay?' : "Chưa có mật khẩu web. Tạo mật khẩu ngẫu nhiên và bật khóa web ngay?")) return;
+      $("#sitePassIn").value = "";
+      if (!sock.send({ t: "sitePass", pass: p || undefined, lockNow: true })) alert("Đang mất kết nối với máy chủ, thử lại sau.");
+      return;
+    }
+    const next = !siteState.locked;
+    if (!confirm(next ? "Bật khóa web? Người mới truy cập và người ở trang chủ sẽ phải nhập mật khẩu (ván đang chơi giữ nguyên)." : "Mở khóa web? Mọi người có link sẽ vào được bình thường.")) return;
+    if (!sock.send({ t: "siteLock", on: next })) alert("Đang mất kết nối với máy chủ, thử lại sau.");
+  };
+  $("#sitePassBtn").onclick = () => {
+    if (!sock) return;
+    const p = $("#sitePassIn").value.trim();
+    if (p && p.length < 4) { alert("Mật khẩu web phải dài ít nhất 4 ký tự."); return; }
+    if (!confirm((p ? 'Đặt mật khẩu truy cập web là "' + p + '"?' : "Tạo mật khẩu truy cập web ngẫu nhiên mới?") + " Mật khẩu cũ sẽ hết tác dụng ngay.")) return;
+    $("#sitePassIn").value = "";
+    if (!sock.send({ t: "sitePass", pass: p || undefined })) alert("Đang mất kết nối với máy chủ, thử lại sau.");
+  };
+  $("#sitePassIn").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#sitePassBtn").click(); });
+  $("#sitePassCopy").onclick = () => {
+    if (lastSitePass && navigator.clipboard) navigator.clipboard.writeText(lastSitePass).then(() => log("Đã chép mật khẩu khóa web."));
   };
   function open() {
     if (KbsNet.mode === "server") { openServer(); return; }
