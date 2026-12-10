@@ -13,7 +13,8 @@
     whisper: { rate: "-25%", pitch: "-10%", vol: "-15%", gap: 900 },
     old: { rate: "-22%", pitch: "-18%", vol: "+0%", gap: 650 },
   };
-  const CHAR = { NV1: [MALE, "-4%", "+0%"], NV2: [FEMALE, "-6%", "-3%"], NV3: [MALE, "-10%", "-9%"], NV4: [FEMALE, "-4%", "+3%"], NV5: [MALE, "-10%", "-7%"] };
+  const CHAR = { NV1: [MALE, "-4%", "+0%"], NV2: [FEMALE, "-6%", "-3%"], NV3: [MALE, "-10%", "-9%"], NV4: [FEMALE, "-4%", "+3%"], NV5: [MALE, "-10%", "-7%"], NV6: [FEMALE, "-6%", "-4%"] };
+  if (CASE && CASE.title) { const h1 = $("h1"); if (h1) h1.textContent = "Phòng thu giọng đọc — " + CASE.title; document.title = "Phòng thu · " + CASE.title; }
 
   // ?bien=VIP: chỉ thu các câu riêng của bản biến thể (phòng VIP), các câu chung dùng lại file cũ
   const BIEN = new URLSearchParams(location.search).get("bien");
@@ -31,11 +32,11 @@
     CASE.characters.forEach((c) => {
       narr("call-intros-" + c.id, "Mời " + c.name + ". Hãy tự giới thiệu, và khai mình đã ở đâu.", "tense");
       narr("call-final-" + c.id, "Mời " + c.name + ". Một phút, để nói kết luận của mình.", "tense");
-      const [v, r, p] = CHAR[c.id];
+      const [v, r, p] = CHAR[c.id] || [MALE, "-4%", "+0%"];
       c.story.forEach((para, i) => J.push({ id: "story-" + c.id + "-" + i, text: para, voice: v, mood: "calm", rate: r, pitch: p, group: "story" }));
     });
     narr("spot-done", "Mọi người đã nói xong. Giờ là thảo luận tự do.", "calm");
-    narr("welcome", "Chào mừng đến biệt thự Hoa Sứ. Đêm nay... sẽ có người phải chết.", "whisper");
+    narr("welcome", CASE.welcome || "Chào mừng đến biệt thự Hoa Sứ. Đêm nay... sẽ có người phải chết.", "whisper");
     return J;
   }
 
@@ -134,6 +135,7 @@
     const worker = async () => {
       while (q.length) {
         const j = q.shift();
+        if (results[j.id]) { done++; $("#bar").style.width = (done / list.length) * 100 + "%"; continue; }
         try { results[j.id] = { blob: prov() === "el" ? await synthEL(j, $("#elkey").value.trim(), elCfg) : await synth(j, key, region), sig: await sig(j) + (prov() === "el" ? "e" : "") }; }
         catch (err) { failed++; $("#msg").textContent = err.message; if (/không đúng|quota|credits|limit/i.test(err.message)) { q = []; } }
         done++; $("#bar").style.width = (done / list.length) * 100 + "%";
