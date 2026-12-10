@@ -849,7 +849,7 @@
     s += '<div class="section-title">Chuỗi suy luận</div><ol class="chain">' + CASE.solution.chain.map((c) => "<li><b>" + esc(c[0]) + ".</b> " + esc(c[1]) + "</li>").join("") + "</ol>";
     s += '<div class="section-title">Toàn bộ thẻ manh mối</div><div class="cards">' + ALLCARDS.map((c) => cardHtml(c.id, { gm: true, by: R.holders[c.id] ? "Cuối game ở chỗ " + labelPid(R.holders[c.id]) : "" })).join("") + "</div>";
     s += '<div class="section-title">Cùng bàn lại</div><ul>' + CASE.solution.debrief.map((q) => "<li>" + esc(q) + "</li>").join("") + "</ul>";
-    s += '<div class="actions" style="margin-top:18px">' + (isHostMe() ? '<button class="btn" data-act="newGame">Chơi ván mới</button>' : "") + '<button class="btn gold" data-act="donate">☕ Ủng hộ tác giả</button></div>';
+    if (isHostMe()) s += '<div class="actions" style="margin-top:18px"><button class="btn" data-act="newGame">Chơi ván mới</button></div>';
     return s;
   }
 
