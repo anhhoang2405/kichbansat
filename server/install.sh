@@ -7,7 +7,7 @@ set -euo pipefail
 exec > >(tee -a /var/log/kbs-install.log) 2>&1
 echo "=== Cài máy chủ Kịch bản sát $(date) ==="
 
-REPO="${REPO:-https://github.com/danghoangtnh-lab/kichbansat.git}"
+REPO="${REPO:-https://github.com/anhhoang2405/kichbansat.git}"
 DIR=/opt/kichbansat
 LK_VER=1.9.4
 CADDY_VER=2.10.2

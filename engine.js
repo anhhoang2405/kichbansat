@@ -2,9 +2,9 @@
 (function (root) {
   const MAX_CHAT = 300;
 
-  function createState(code, caseId, hostPid, hostName) {
+  function createState(code, caseId, hostPid, hostName, variant) {
     return {
-      v: 1, code, caseId, pace: 1, createdAt: Date.now(),
+      v: 1, code, caseId, variant: variant || "", pace: 1, createdAt: Date.now(),
       hostPid,
       players: { [hostPid]: { pid: hostPid, name: hostName, charId: null, online: true, ready: false } },
       order: [hostPid],
@@ -42,7 +42,8 @@
   // tên dễ nhớ cho thẻ: "Manh mối 1, 2, 3…" theo thứ tự trong kịch bản
   E.cardName = function (id) {
     if (this.c.cardIds) return "Thẻ " + id; // vụ dùng mã thẻ riêng (A1, B2…) để lời giải nhắc tới được
-    if (!this._cardNo) { this._cardNo = {}; this.allCards().forEach((c, i) => (this._cardNo[c.id] = i + 1)); }
+    const vk = this.c.__variant || "";
+    if (!this._cardNo || this._cardNoVer !== vk) { this._cardNo = {}; this._cardNoVer = vk; this.allCards().forEach((c, i) => (this._cardNo[c.id] = i + 1)); }
     return "Manh mối " + (this._cardNo[id] || id);
   };
   // thẻ của mọi chồng; "final" (tùy chọn) là hồ sơ cuối, chỉ mở bằng giai đoạn reveal: "final"
@@ -374,7 +375,7 @@
     }
     const final = ph && ph.final;
     return {
-      code: s.code, caseId: s.caseId, phase: s.phase, remaining: this.remaining(), paused: s.paused, pace: s.pace,
+      code: s.code, caseId: s.caseId, variant: this.c.__variant || s.variant || "", phase: s.phase, remaining: this.remaining(), paused: s.paused, pace: s.pace,
       hostPid: s.hostPid, me: me ? { pid, name: me.name, charId: me.charId } : null,
       players, myCards, publicCards: pub, chat,
       search: this.searchInfo(pid),

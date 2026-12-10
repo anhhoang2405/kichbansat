@@ -14,7 +14,7 @@
   if (DEV && /^(localhost|127\.0\.0\.1)$/.test(location.hostname)) window.KBS_TEST_ALLOW_MISSING = true; // chỉ để chạy bài thử
   // chế độ người xem: link có ?xem=<mã bí mật>. Máy chủ phòng băm mã rồi so với dòng dưới, đúng mới cho vào.
   const WATCH = Q.get("xem") || "";
-  const WATCH_HASH = "2dc8f04c134cf788ebcaa72f4ed36a5c5e3556e35ccc48ec0f95559276339c07";
+  const WATCH_HASH = "eb3b5eb020eb01f539d62161b7f25762f21a96edc53fe2dbf487b489b0548a1b";
   const sha256 = async (t) => { const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(String(t))); return Array.from(new Uint8Array(b)).map((x) => x.toString(16).padStart(2, "0")).join(""); };
   // nhiều vụ án: danh sách ở cases/list.js. Vụ đang chọn lấy từ ?vu=<mã>, rồi lựa chọn lần trước, rồi vụ đầu danh sách.
   const LOCKED = window.KBS_LOCKED || {}; // vụ có mật khẩu (cases/unlock.js)
@@ -24,19 +24,38 @@
   const CASE = window.KBS_CASES[pickCase];
   window.KBS_ACTIVE_CASE = CASE;
   const charOf = (id) => CASE.characters.find((c) => c.id === id);
-  const ALLCARDS = [].concat(CASE.cards.scene, CASE.cards.r1, CASE.cards.twist, CASE.cards.r2, CASE.cards.final || []);
+  let ALLCARDS = [], lastContentKey = "";
   const cardOf = (id) => ALLCARDS.find((c) => c.id === id);
   const cardName = (id) => CASE.cardIds ? "Thẻ " + id : "Manh mối " + (ALLCARDS.findIndex((c) => c.id === id) + 1);
-  // các đoạn chữ trong kịch bản nhắc mã thẻ (V1-02, T-01…): đổi thành "Manh mối N" cho dễ nhớ
-  (function renameCodes(o) {
+  // các đoạn chữ trong kịch bản nhắc mã thẻ (V1-02, T-01…): đổi thành "Manh mối N" cho dễ nhớ (chạy riêng cho từng bản gốc / biến thể)
+  const renamedVariants = new Set();
+  function renameCodes(o) {
     const re = /(?:[Tt]hẻ\s+)?\b((?:V1|V2|T)-\d{2})\b/g;
     const fix = (t) => (/^(?:V1|V2|T)-\d{2}$/.test(t) ? t : t.replace(re, (m, id) => (cardOf(id) ? cardName(id) : m)));
     Object.keys(o).forEach((k) => {
+      if (k === "variants" || k === "__base") return;
       const v = o[k];
       if (typeof v === "string") { if (k !== "id") o[k] = fix(v); }
       else if (v && typeof v === "object") renameCodes(v);
     });
-  })(CASE);
+  }
+  function syncCards() {
+    ALLCARDS = [].concat(CASE.cards.scene, CASE.cards.r1, CASE.cards.twist, CASE.cards.r2, CASE.cards.final || []);
+    const vk = CASE.__variant || "";
+    if (!renamedVariants.has(vk)) { renamedVariants.add(vk); renameCodes(CASE); }
+  }
+  function setVariant(v) {
+    const was = CASE.__variant || "";
+    KbsEngine.applyVariant(CASE, v || "");
+    syncCards();
+    const now = CASE.__variant || "";
+    if (now !== was) {
+      lastContentKey = "";
+      if ($("#caseTitleSmall")) $("#caseTitleSmall").textContent = CASE.title;
+      if ($("#caseBrand")) $("#caseBrand").textContent = CASE.brand || CASE.title.split(" ").slice(-2).join(" ");
+    }
+  }
+  syncCards();
 
   // định danh người chơi theo từng tab (để mở nhiều tab thử nghiệm), giữ qua lần tải lại
   // ngoài chế độ thử (?dev=1) định danh còn lưu lâu dài trên máy: lỡ đóng tab hay điện thoại tự tắt trang thì mở lại link vẫn về đúng vai
@@ -69,6 +88,11 @@
   }).catch(() => {});
 
   // ================= TRANG CHỦ =================
+  const VAR_KEYS = !SERVER && CASE.variants ? Object.keys(CASE.variants) : [];
+  let homeVariant = Q.get("bien") || store.get("kbs-variant-" + CASE.id, "") || "";
+  if (homeVariant && !VAR_KEYS.includes(homeVariant)) homeVariant = "";
+  if (!SERVER && !Q.get("room")) setVariant(homeVariant);
+
   function renderHome() {
     if (CASE.hero) $("#heroTitle").innerHTML = esc(CASE.hero).replace(/\n/g, "<br>");
     const pk = $("#casePicker");
@@ -77,13 +101,19 @@
       pk.innerHTML = CASE_IDS.length < 2 ? "" : '<b>Chọn vụ án</b><div class="case-pick">' + CASE_IDS.map((id) => { const c = window.KBS_CASES[id] || LOCKED[id];
         return '<button class="btn small ' + (id === CASE.id ? "gold" : "ghost") + '" data-case="' + esc(id) + '">' + (LOCKED[id] ? "🔒 " : "") + esc(c.title) + ' <span class="dim">· ' + c.players + " người</span></button>"; }).join("") + "</div>";
     }
+    const varPicker = VAR_KEYS.length ? '<div class="case-pick" style="margin:0 0 12px">' +
+      '<button class="btn small ' + (!homeVariant ? "gold" : "ghost") + '" data-variant="">Phần 1 · Bản gốc</button>' +
+      VAR_KEYS.map((k) => '<button class="btn small ' + (homeVariant === k ? "gold" : "ghost") + '" data-variant="' + esc(k) + '">👑 Phần 2 · Hồ sơ mở lại</button>').join("") +
+      "</div>" : "";
     $("#caseCard").innerHTML = (img("cover") ? '<div class="case-cover" style="background-image:url(' + img("cover") + ')"></div>' : "") +
-      '<span class="tag">Vụ án mẫu</span><h2 style="margin-top:10px;font-size:28px">' + esc(CASE.title) + "</h2>" +
-      '<p class="muted">' + esc(CASE.tagline) + "</p>" +
+      varPicker +
+      '<span class="tag">' + (homeVariant ? "👑 Phần 2 · Hồ sơ mở lại" : "Vụ án mẫu") + '</span><h2 style="margin-top:10px;font-size:28px">' + esc(CASE.title) + "</h2>" +
+      '<p class="muted">' + esc(homeVariant ? "Cùng nhân vật nhưng đêm án mạng viết lại hoàn toàn: hiện trường mới, hung thủ mới, manh mối & giọng dẫn truyện riêng." : CASE.tagline) + "</p>" +
       '<div class="case-meta"><span class="tag">' + CASE.players + " người chơi</span><span class=tag>~" + CASE.minutes + ' phút</span><span class="tag">Độ khó: ' + esc(CASE.difficulty) + '</span><span class="tag">Bản cách</span></div>' +
       '<div class="char-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr))">' +
       CASE.characters.map((c) => '<div class="row" style="gap:8px;flex-wrap:nowrap;align-items:flex-start">' + avatar(c.id) + '<div style="line-height:1.25"><b style="font-size:13px">' + esc(c.name) + '</b><br><span class="dim" style="font-size:12px">' + esc(c.role) + "</span></div></div>").join("") +
       "</div>";
+    $("#createBtn").textContent = homeVariant ? "👑 Tạo phòng Phần 2 (Hồ sơ mở lại)" : "Tạo phòng mới";
     $("#nameIn").value = store.get("kbs-name", "");
     if (Q.get("room")) $("#codeIn").value = Q.get("room").toUpperCase();
     if (WATCH) { $("#joinBtn").textContent = "👁 Vào xem"; if (!$("#nameIn").value) $("#nameIn").value = "Người xem"; }
@@ -200,7 +230,9 @@
   // ================= MÁY CHỦ (người tạo phòng) =================
   function startHost(code, name, savedState, fixedRoom) {
     if (SERVER) { startClient(code, name, null, true); return; }
-    const state = savedState || KbsEngine.createState(code, CASE.id, PID, name);
+    const vr = savedState ? (savedState.variant || "") : (homeVariant || "");
+    setVariant(vr || code);
+    const state = savedState || KbsEngine.createState(code, CASE.id, PID, name, CASE.__variant || "");
     if (savedState) PID = savedState.hostPid, savePid();
     engine = new KbsEngine.Engine(CASE, state);
     store.sset("kbs-hostroom", code);
@@ -478,7 +510,7 @@
       store.set("kbs-case", msg.view.caseId);
       const u = new URL(location.href); u.searchParams.set("vu", msg.view.caseId); u.searchParams.set("room", msg.view.code); location.replace(u.toString()); return;
     }
-    if (msg.t === "view" && msg.view && msg.view.code) { const was = CASE.__variant; KbsEngine.applyVariant(CASE, msg.view.code); if (CASE.__variant !== was) lastContentKey = ""; }
+    if (msg.t === "view" && msg.view && msg.view.code) setVariant(msg.view.variant || msg.view.code);
     if (msg.t === "view") { ui.view = msg.view; ui.receivedAt = Date.now(); render(); }
     else if (msg.t === "fx") handleFx(msg.fx);
     else if (msg.t === "becomeHost" && client && msg.state && msg.state.hostPid === PID) {
@@ -533,7 +565,7 @@
 
   // ================= HIỂN THỊ PHÒNG =================
   function enterRoom(code) {
-    KbsEngine.applyVariant(CASE, code); // phòng VIP có bản riêng (hung thủ khác)
+    setVariant((engine && engine.s && engine.s.variant) || code); // phòng VIP / Phần 2 có bản riêng (hung thủ khác)
     $("#home").hidden = true; $("#room").hidden = false;
     $("#caseTitleSmall").textContent = CASE.title;
     $("#caseBrand").textContent = CASE.brand || CASE.title.split(" ").slice(-2).join(" ");
@@ -611,7 +643,6 @@
   }
   $("#tabs").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; ui.tab = b.dataset.tab; render(); });
 
-  let lastContentKey = "";
   function renderContent(v, ph) {
     const el = $("#content");
     // Sổ tay: không vẽ lại khi đang gõ
@@ -1385,6 +1416,13 @@
     if (a === "donate") $("#donate").hidden = false;
     else if (a === "copyAcc") copyText("1027554055", "Đã chép số tài khoản Vietcombank 1027554055.");
     else if (a === "donateClose" || (b.id === "donate" && e.target === b)) $("#donate").hidden = true;
+  });
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-variant]"); if (!b) return;
+    homeVariant = b.dataset.variant || "";
+    store.set("kbs-variant-" + CASE.id, homeVariant);
+    setVariant(homeVariant);
+    renderHome();
   });
   document.addEventListener("click", (e) => {
     const b = e.target.closest("[data-case]"); if (!b || b.dataset.case === CASE.id) return;
