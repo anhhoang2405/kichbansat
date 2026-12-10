@@ -86,6 +86,73 @@
     s += '<text x="130" y="26" class="flr">TẦNG 2</text>';
     return s + "</svg>";
   }
+  // ---- sơ đồ riêng cho vụ Lời ru trăng khuyết (Khu xưởng + Khu nhà cổ) ----
+  const TK1 = [
+    { name: "Khu lò nung", loc: "Lò", x: 40, y: 40, w: 250, h: 185, extra: "kiln deskN shelf" },
+    { name: "Văn phòng", loc: "Văn phòng", x: 40, y: 225, w: 250, h: 140, extra: "desk files doorE" },
+    { name: "Hành lang", loc: "Hành lang", x: 290, y: 40, w: 120, h: 325, corridor: true, extra: "cam wallclock doorE2" },
+  ];
+  const TK2 = [
+    { name: "Nhà cổ (Gian chính · Phòng ăn)", short: "Nhà cổ", loc: "Nhà cổ", x: 40, y: 40, w: 520, h: 135, extra: "altar dinnerT kitchen" },
+    { name: "Phòng Đăng", loc: "Phòng Đăng", x: 40, y: 175, w: 173, h: 115, extra: "doorN pc" },
+    { name: "Phòng Duy", loc: "Phòng Duy", x: 213, y: 175, w: 174, h: 115, extra: "doorN easel" },
+    { name: "Phòng Nguyệt", loc: "Phòng Nguyệt", x: 387, y: 175, w: 173, h: 115, extra: "doorN dresser" },
+  ];
+  function tkExtras(r) {
+    const e = r.extra || "", out = [], { x, y, w, h } = r;
+    if (e.includes("kiln")) out.push('<rect x="' + (x + 14) + '" y="' + (y + 14) + '" width="76" height="58" rx="22" class="obj"/><text x="' + (x + 52) + '" y="' + (y + 47) + '" class="note" style="fill:#f5e6cf">lò gốm</text>');
+    if (e.includes("deskN")) out.push('<rect x="' + (x + w - 74) + '" y="' + (y + 14) + '" width="60" height="24" class="obj-l"/><text x="' + (x + w - 44) + '" y="' + (y + 30) + '" class="note">sổ canh lò</text>');
+    if (e.includes("shelf")) out.push('<rect x="' + (x + 14) + '" y="' + (y + h - 22) + '" width="92" height="12" class="obj"/><text x="' + (x + 60) + '" y="' + (y + h - 26) + '" class="note">kệ phôi gốm</text>');
+    if (e.includes("desk") && !e.includes("deskN")) out.push('<rect x="' + (x + w / 2 - 42) + '" y="' + (y + h - 42) + '" width="84" height="26" class="obj-l"/><text x="' + (x + w / 2) + '" y="' + (y + h - 25) + '" class="note">bàn ông Minh</text>');
+    if (e.includes("files")) out.push('<rect x="' + (x + 12) + '" y="' + (y + 14) + '" width="16" height="46" class="obj"/><text x="' + (x + 34) + '" y="' + (y + 40) + '" class="note" text-anchor="start">tủ hồ sơ</text>');
+    if (e.includes("doorE")) out.push('<line x1="' + (x + w) + '" y1="' + (y + 24) + '" x2="' + (x + w) + '" y2="' + (y + 52) + '" class="door"/>');
+    if (e.includes("cam")) out.push('<circle cx="' + (x + 22) + '" cy="' + (y + 24) + '" r="6" class="obj"/><path d="M' + (x + 28) + " " + (y + 24) + ' l22 -10 v20 z" class="obj-l"/><text x="' + (x + w / 2) + '" y="' + (y + 48) + '" class="note">camera</text>');
+    if (e.includes("wallclock")) out.push('<circle cx="' + (x + w / 2) + '" cy="' + (y + h - 56) + '" r="10" class="obj-l"/><line x1="' + (x + w / 2) + '" y1="' + (y + h - 56) + '" x2="' + (x + w / 2) + '" y2="' + (y + h - 63) + '" class="thin"/><line x1="' + (x + w / 2) + '" y1="' + (y + h - 56) + '" x2="' + (x + w / 2 + 5) + '" y2="' + (y + h - 56) + '" class="thin"/><text x="' + (x + w / 2) + '" y="' + (y + h - 34) + '" class="note">đồng hồ</text>');
+    if (e.includes("doorE2")) out.push('<line x1="' + (x + w) + '" y1="' + (y + h / 2 - 18) + '" x2="' + (x + w) + '" y2="' + (y + h / 2 + 18) + '" class="door"/><text x="' + (x + w - 8) + '" y="' + (y + h / 2 + 32) + '" class="note" text-anchor="end">cửa ra bể</text>');
+    if (e.includes("altar")) out.push('<rect x="' + (x + w / 2 - 54) + '" y="' + (y + 8) + '" width="108" height="16" class="obj"/><text x="' + (x + w / 2) + '" y="' + (y + 36) + '" class="note">bàn thờ tổ</text>');
+    if (e.includes("dinnerT")) out.push('<rect x="' + (x + w / 2 - 58) + '" y="' + (y + h - 38) + '" width="116" height="24" rx="8" class="obj-l"/><text x="' + (x + w / 2) + '" y="' + (y + h - 22) + '" class="note">mâm cơm canh lò</text>');
+    if (e.includes("kitchen")) out.push('<rect x="' + (x + 14) + '" y="' + (y + 14) + '" width="78" height="44" class="obj-l"/><text x="' + (x + 53) + '" y="' + (y + 40) + '" class="note">bếp sau</text>');
+    if (e.includes("doorN")) out.push('<line x1="' + (x + w / 2 - 14) + '" y1="' + y + '" x2="' + (x + w / 2 + 14) + '" y2="' + y + '" class="door"/>');
+    if (e.includes("pc")) out.push('<rect x="' + (x + 14) + '" y="' + (y + h - 28) + '" width="56" height="16" class="obj-l"/><text x="' + (x + 42) + '" y="' + (y + h - 32) + '" class="note">bàn làm việc</text>');
+    if (e.includes("easel")) out.push('<rect x="' + (x + w - 68) + '" y="' + (y + h - 28) + '" width="54" height="16" class="obj-l"/><text x="' + (x + w - 41) + '" y="' + (y + h - 32) + '" class="note">góc vẽ tranh</text>');
+    if (e.includes("dresser")) out.push('<rect x="' + (x + w - 64) + '" y="' + (y + h - 28) + '" width="50" height="16" class="obj-l"/><text x="' + (x + w - 39) + '" y="' + (y + h - 32) + '" class="note">tủ gỗ</text>');
+    return out.join("");
+  }
+  function tkRoom(r, opts) {
+    const st = r.loc && opts.state ? opts.state[r.loc] : null;
+    const cls = "room" + (r.corridor ? " corr" : "") + (st ? " " + st : "");
+    const ty = r.loc === "Lò" ? r.y + 104 : r.loc === "Nhà cổ" ? r.y + 72 : r.y + r.h / 2 - 4;
+    let g = '<g class="' + cls + '"' + (st === "open" ? ' data-act="search" data-loc="' + esc(r.loc) + '" tabindex="0" role="button" aria-label="Lục soát ' + esc(r.loc) + '"' : "") + ">";
+    g += '<rect x="' + r.x + '" y="' + r.y + '" width="' + r.w + '" height="' + r.h + '" class="box"/>';
+    g += tkExtras(r);
+    g += '<text x="' + (r.x + r.w / 2) + '" y="' + ty + '" class="lbl' + (r.w < 160 ? " sm" : "") + '">' + esc(r.name) + "</text>";
+    if (st && opts.left && opts.left[r.loc] != null && st !== "blocked") g += '<text x="' + (r.x + r.w / 2) + '" y="' + (ty + 18) + '" class="cnt">' + (opts.left[r.loc] ? "còn " + opts.left[r.loc] + " thứ" : "đã lục sạch") + "</text>";
+    if (st === "blocked") g += '<text x="' + (r.x + r.w / 2) + '" y="' + (ty + 16) + '" class="cnt">phòng của bạn</text>';
+    return g + "</g>";
+  }
+  function tkWorkshop(opts) {
+    const st = opts.state || {}, bst = st["Bể lọc"] || "";
+    let s = '<svg viewBox="0 0 760 405" class="map" role="img" aria-label="Sơ đồ khu xưởng gốm">';
+    // khu sân sau + bể lọc đất (hiện trường)
+    s += '<g class="room garden' + (bst ? " " + bst : "") + '"' + (bst === "open" ? ' data-act="search" data-loc="Bể lọc" tabindex="0" role="button" aria-label="Lục soát Bể lọc"' : "") + '>' +
+      '<rect x="425" y="40" width="295" height="325" class="box"/>' +
+      '<rect x="470" y="96" width="205" height="122" rx="6" class="obj-l" style="fill:rgba(74,123,176,0.16);stroke:#4a7bb0"/>' +
+      '<rect x="454" y="132" width="16" height="52" class="obj"/>' +
+      '<text x="572" y="152" class="lbl">Bể lọc đất</text>' +
+      (bst && opts.left ? '<text x="572" y="172" class="cnt">' + (opts.left["Bể lọc"] ? "còn " + opts.left["Bể lọc"] + " thứ" : "đã lục sạch") + "</text>" : '<text x="572" y="172" class="note">bậc bể · hiện trường</text>') +
+      '<text x="572" y="242" class="note">sân sau · mái hiên mưa</text>' +
+      '<circle cx="460" cy="330" r="10" class="tree"/><circle cx="690" cy="70" r="9" class="tree"/><circle cx="685" cy="330" r="11" class="tree"/>' +
+      '<line x1="550" y1="365" x2="605" y2="365" class="gate"/><text x="577" y="357" class="note">lối ra sông</text></g>';
+    TK1.forEach((r) => (s += tkRoom(r, opts)));
+    s += '<text x="40" y="26" class="flr">KHU XƯỞNG GỐM</text><text x="720" y="26" class="compass" text-anchor="end">Làng gốm Bát Tràng</text>';
+    return s + "</svg>";
+  }
+  function tkHouse(opts) {
+    let s = '<svg viewBox="0 0 600 320" class="map" role="img" aria-label="Sơ đồ khu nhà cổ">';
+    TK2.forEach((r) => (s += tkRoom(r, opts)));
+    s += '<text x="40" y="26" class="flr">KHU NHÀ CỔ</text><text x="560" y="26" class="compass" text-anchor="end">Phía sau xưởng</text>';
+    return s + "</svg>";
+  }
   // ---- sơ đồ chung cho vụ án khác: lưới ô phòng theo từng tầng/khu ----
   // CASE.map = { floors: [ { name: "Tầng 1", rooms: [ { name: "Phòng khách", loc: "Phòng khách" }, "Bếp", ... ] } ] }
   // không khai báo thì tự lấy mọi địa điểm lục soát làm một khu.
@@ -108,6 +175,10 @@
   function html(opts) {
     opts = opts || {};
     const C = window.KBS_ACTIVE_CASE;
+    if (C && C.id === "trang-khuyet") {
+      return '<div class="maps"><div class="map-wrap">' + tkWorkshop(opts) + '</div><div class="map-wrap">' + tkHouse(opts) + "</div></div>" +
+        '<div class="map-legend"><span><i class="sw room-sw"></i>Phòng</span>' + (opts.state ? '<span><i class="sw open-sw"></i>Bấm để lục soát</span><span><i class="sw empty-sw"></i>Đã lục sạch</span>' : "") + '<span class="dim">Xưởng gốm nối với bể lọc đất qua hành lang có camera</span></div>';
+    }
     if (C && C.map !== "hoa-su") {
       return '<div class="maps">' + genericFloors(C).map((f) => '<div class="map-wrap">' + genericFloor(f, opts) + "</div>").join("") + "</div>" +
         '<div class="map-legend"><span><i class="sw room-sw"></i>Phòng</span>' + (opts.state ? '<span><i class="sw open-sw"></i>Bấm để lục soát</span><span><i class="sw empty-sw"></i>Đã lục sạch</span>' : "") + "</div>";

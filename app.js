@@ -84,7 +84,7 @@
     return IMG.have[key] ? "images/" + CASE.id + "/" + key + ".webp?v=" + IMG.have[key] : null;
   };
   fetch("images/" + CASE.id + "/manifest.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : {})).then((m) => {
-    IMG.have = m || {}; renderHome(); if (ui.view) { lastContentKey = ""; render(); }
+    IMG.have = m || {}; renderHome(); if (typeof renderSanh === "function") renderSanh(); if (ui.view) { lastContentKey = ""; render(); }
   }).catch(() => {});
 
   // ================= TRANG CHỦ =================

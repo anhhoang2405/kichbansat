@@ -106,12 +106,14 @@
   }
 
   // ---------- phòng cố định (sảnh chờ): danh sách từ máy chủ, chưa có thì lấy từ slots.js ----------
+  const CASE_NAME = { "hoa-su": "Hoa Sứ", "trang-khuyet": "Lời ru trăng khuyết" };
+  const CASE_SEATS = { "hoa-su": 5, "trang-khuyet": 6 };
   function slotList() {
     const all = SLOTS || window.KBS_SLOTS || {}, out = [];
     Object.keys(all).forEach((id) => {
-      const S = all[id];
-      (S.vip || []).forEach((v, i) => out.push({ code: v.code, label: "VIP " + (i + 1), vip: v, caseId: id, price: S.price }));
-      (S.free || []).forEach((c, i) => out.push({ code: c, label: "Phòng " + (i + 1), caseId: id }));
+      const S = all[id], cname = CASE_NAME[id] || id, seats = CASE_SEATS[id] || 5;
+      (S.vip || []).forEach((v, i) => out.push({ code: v.code, label: "VIP " + (i + 1), vip: v, caseId: id, caseName: cname, seats, price: S.price }));
+      (S.free || []).forEach((c, i) => out.push({ code: c, label: "Phòng " + (i + 1), caseId: id, caseName: cname, seats }));
     });
     return out;
   }
@@ -136,9 +138,9 @@
     if (!online(i)) return "Không còn ai trong phòng";
     return "";
   }
-  function tile(code, label, vip) {
+  function tile(code, label, vip, defSeats) {
     const r = rooms[code], s = stateOf(r), i = r && r.info, w = warnOf(r);
-    const need = i ? Math.max(i.players.length, 5) : 5, ps = i ? i.players : [];
+    const need = i ? Math.max(i.players.length, i.need || defSeats || 5) : (defSeats || 5), ps = i ? i.players : [];
     const seats = '<div class="seats">' + Array.from({ length: need }, (_, k) => '<span class="seat' + (ps[k] ? (ps[k].online ? " f" : " off") : "") + '"></span>').join("") + "</div>";
     const host = i && (i.players.find((p) => p.host) || i.watchers.find((x) => x.host));
     const left = i && i.remaining != null && i.phase >= 0 && !i.final ? mmss(i.paused ? i.remaining : i.remaining - (Date.now() - r.at)) : "";
@@ -157,11 +159,17 @@
     $("#sVoice").textContent = live.reduce((n, r) => n + r.info.players.filter((p) => p.online && p.voice && !p.muted).length, 0);
     const warns = sl.map((x) => x.code).concat(others).filter((c) => warnOf(rooms[c])).length;
     $("#sWarn").textContent = warns; $("#sWarnBox").classList.toggle("alert", warns > 0);
-    const vips = sl.filter((x) => x.vip), frees = sl.filter((x) => !x.vip);
-    const price = (vips[0] && vips[0].price) || "";
+    const caseIds = []; sl.forEach((x) => { if (!caseIds.includes(x.caseId)) caseIds.push(x.caseId); });
+    const multi = caseIds.length > 1;
     let html = "";
-    if (vips.length) html += '<div class="qsec">👑 Phòng VIP' + (price ? " <small>" + esc(price) + "</small>" : "") + '</div><div class="qgrid">' + vips.map((x) => tile(x.code, x.label, true)).join("") + "</div>";
-    if (frees.length) html += '<div class="qsec">🚪 Phòng thường <small>miễn phí</small></div><div class="qgrid">' + frees.map((x) => tile(x.code, x.label)).join("") + "</div>";
+    caseIds.forEach((cid) => {
+      const grp = sl.filter((x) => x.caseId === cid), cname = (grp[0] && grp[0].caseName) || cid;
+      const vips = grp.filter((x) => x.vip), frees = grp.filter((x) => !x.vip);
+      const price = (vips[0] && vips[0].price) || "";
+      const pfx = multi ? esc(cname) + " · " : "";
+      if (vips.length) html += '<div class="qsec">👑 ' + pfx + 'Phòng VIP' + (price ? " <small>" + esc(price) + "</small>" : "") + '</div><div class="qgrid">' + vips.map((x) => tile(x.code, x.label, true, x.seats)).join("") + "</div>";
+      if (frees.length) html += '<div class="qsec">🚪 ' + pfx + 'Phòng thường <small>miễn phí</small></div><div class="qgrid">' + frees.map((x) => tile(x.code, x.label, false, x.seats)).join("") + "</div>";
+    });
     if (others.length || !sl.length) html += '<div class="qsec">🗂 Phòng khác <small>vụ không có sảnh chờ</small></div>' + (others.length ? '<div class="qgrid">' + others.map((c) => tile(c, "Phòng " + c)).join("") + "</div>" : '<p class="dim" style="font-size:13px">Không có phòng nào.</p>');
     if (html !== lastGrid) { lastGrid = html; $("#grid").innerHTML = html; }
     renderDetail(inSlot);
@@ -169,7 +177,7 @@
   function renderDetail(inSlot) {
     const box = $("#detail");
     if (!sel) { const h = '<div class="empty-d">👈 Bấm vào một phòng để xem người chơi và điều khiển phòng đó.</div>'; if (h !== lastDetail) { lastDetail = h; box.innerHTML = h; } return; }
-    const code = sel, r = rooms[code], i = r && !r.gone && r.info, slot = (inSlot || {})[code], s = stateOf(r), label = slot ? slot.label : "Phòng " + code;
+    const code = sel, r = rooms[code], i = r && !r.gone && r.info, slot = (inSlot || {})[code], s = stateOf(r), label = slot ? (slot.caseName ? slot.caseName + " · " : "") + slot.label : "Phòng " + code;
     const left = i && i.remaining != null && i.phase >= 0 && !i.final ? mmss(i.paused ? i.remaining : i.remaining - (Date.now() - r.at)) : "";
     const playing = i && i.phase >= 0 && !i.final, C = esc(code);
     let h = '<div class="row" style="justify-content:space-between;gap:8px"><h2>' + esc(label) + '</h2><span class="chip2 ' + s.st + '">' + s.lbl + '</span><button class="btn small ghost closeD" data-a="closeD">✕</button></div>' +
