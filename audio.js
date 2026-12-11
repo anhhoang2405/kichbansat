@@ -7,29 +7,53 @@
     return b;
   }
   // ---------- giọng thu sẵn (file mp3 trong audio/<vụ án>/) ----------
-  let voiceBase = null, manifest = {}, curSrc = null; const bufCache = {};
+  let voiceBase = null, manifest = {}, curEl = null, curDone = null; const urlCache = {};
   function setCase(caseId) {
     voiceBase = "audio/" + caseId + "/";
     fetch(voiceBase + "manifest.json", { cache: "no-cache" }).then((r) => (r.ok ? r.json() : {})).then((m) => { manifest = m || {}; }).catch(() => {});
   }
   const hasFile = (id) => !!(id && manifest[id]);
-  function loadBuf(id) {
-    if (!bufCache[id]) bufCache[id] = fetch(voiceBase + id + ".mp3?v=" + manifest[id]).then((r) => { if (!r.ok) throw 0; return r.arrayBuffer(); })
-      .then((ab) => new Promise((ok, no) => ctx.decodeAudioData(ab, ok, no))).catch((e) => { delete bufCache[id]; throw e; });
-    return bufCache[id];
+  function loadUrl(id) {
+    const key = voiceBase + id;
+    if (!urlCache[key]) urlCache[key] = fetch(voiceBase + id + ".mp3?v=" + manifest[id]).then((r) => { if (!r.ok) throw 0; return r.blob(); })
+      .then((b) => URL.createObjectURL(b)).catch((e) => { delete urlCache[key]; throw e; });
+    return urlCache[key];
   }
-  function preload(ids) { init(); if (ctx) ids.filter(hasFile).forEach((id) => loadBuf(id).catch(() => {})); }
+  function preload(ids) { init(); if (ctx) ids.filter(hasFile).forEach((id) => loadUrl(id).catch(() => {})); }
+  function stopFile() {
+    if (curEl) { try { curEl.pause(); curEl.src = ""; } catch (e) {} curEl = null; }
+    if (curDone) { const fn = curDone; curDone = null; fn(); }
+  }
   function playFile(id) {
-    return loadBuf(id).then((buf) => new Promise((resolve) => {
-      if (curSrc) try { curSrc.stop(); } catch (e) {}
-      const s = ctx.createBufferSource(); s.buffer = buf; s.connect(voiceBus); curSrc = s;
-      ambBus.gain.setTargetAtTime(ambLevel() * 0.33, now(), 0.3); // hạ âm nền khi có lời
-      s.onended = () => { if (curSrc === s) { curSrc = null; ambBus.gain.setTargetAtTime(ambLevel(), now(), 0.8); } resolve(); };
-      s.start();
+    return loadUrl(id).then((url) => new Promise((resolve, reject) => {
+      stopFile();
+      const a = new Audio(url);
+      a.preservesPitch = true; a.mozPreservesPitch = true; a.webkitPreservesPitch = true;
+      a.playbackRate = settings.rate || 0.9;
+      let routed = false;
+      if (ctx && voiceBus) {
+        try { ctx.createMediaElementSource(a).connect(voiceBus); routed = true; } catch (e) {}
+      }
+      if (!routed) a.volume = settings.muted ? 0 : settings.volume;
+      curEl = a;
+      let settled = false;
+      const finish = () => {
+        if (settled) return; settled = true;
+        if (curEl === a) curEl = null;
+        if (curDone === finish) curDone = null;
+        if (ctx && ambBus) ambBus.gain.setTargetAtTime(ambLevel(), now(), 0.8);
+        resolve();
+      };
+      curDone = finish;
+      a.onended = finish;
+      a.onerror = () => { if (!settled) { settled = true; if (curEl === a) curEl = null; curDone = null; reject(new Error("audio error")); } };
+      if (ctx && ambBus) ambBus.gain.setTargetAtTime(ambLevel() * 0.33, now(), 0.3); // hạ âm nền khi có lời
+      const p = a.play();
+      if (p && p.catch) p.catch((err) => { if (!settled) { settled = true; if (curEl === a) curEl = null; curDone = null; reject(err); } });
     }));
   }
   const amb = { name: null, nodes: [], timers: [] };
-  const settings = { volume: 0.8, voice: true, rate: 0.92, amb: 0.6, muted: false };
+  const settings = { volume: 0.8, voice: true, rate: 0.9, amb: 0.6, muted: false };
   const ambLevel = () => 0.55 * settings.amb;
   try { Object.assign(settings, JSON.parse(localStorage.getItem("kbs-audio") || "{}")); } catch (e) {}
 
@@ -325,11 +349,12 @@
   function stopSpeech() {
     speakingToken++;
     try { window.speechSynthesis && speechSynthesis.cancel(); } catch (e) {}
-    if (curSrc) { try { curSrc.stop(); } catch (e) {} curSrc = null; if (ctx) ambBus.gain.setTargetAtTime(ambLevel(), now(), 0.8); }
+    stopFile();
     try { claudeTts && claudeTts.stop(); } catch (e) {}
   }
 
   // Đọc một chuỗi lời dẫn có kèm hiệu ứng; onLine(line) để hiển thị phụ đề.
+  const LINE_GAP = { slow: 1100, whisper: 1100, calm: 800, old: 850, tense: 550, shock: 350 };
   async function narrate(lines, onLine) {
     init(); stopSpeech(); const tok = ++speakingToken;
     preload(lines.map((l) => l.audio));
@@ -339,7 +364,12 @@
       if (line.sfx) play(line.sfx);
       if (line.vfx) window.dispatchEvent(new CustomEvent("kbs-vfx", { detail: line.vfx }));
       if (line.pause) await new Promise((r) => setTimeout(r, line.pause * 1000));
-      if (line.say) { await speak(line.say, line); await new Promise((r) => setTimeout(r, 350)); }
+      if (line.say) {
+        await speak(line.say, line);
+        if (tok !== speakingToken) return;
+        const gap = LINE_GAP[line.mood || (line.voice === "old" ? "old" : "calm")] || 800;
+        await new Promise((r) => setTimeout(r, gap));
+      }
     }
     onLine && onLine(null);
   }
@@ -352,8 +382,8 @@
     // tắt hẳn mọi âm thanh của game (giọng dẫn, tiếng nền, tiếng động); không ảnh hưởng gọi thoại
     setMuted(m) { settings.muted = !!m; if (master) master.gain.setTargetAtTime(m ? 0 : settings.volume, now(), 0.05); if (m) { try { speechSynthesis.cancel(); } catch (e) {} } save(); },
     setVoice(on) { settings.voice = on; if (!on) stopSpeech(); save(); },
-    setRate(r) { settings.rate = r; save(); },
-    setAmb(v) { settings.amb = v; if (ambBus && !curSrc) ambBus.gain.setTargetAtTime(ambLevel(), now(), 0.2); save(); },
+    setRate(r) { settings.rate = r; if (curEl) curEl.playbackRate = r; save(); },
+    setAmb(v) { settings.amb = v; if (ambBus && !curEl) ambBus.gain.setTargetAtTime(ambLevel(), now(), 0.2); save(); },
     hasVietnameseVoice() { return !!(Object.keys(manifest).length || claudeTts || viVoice || pickVoice()); },
   };
 })();
