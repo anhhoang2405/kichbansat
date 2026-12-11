@@ -142,7 +142,7 @@
       (bst && opts.left ? '<text x="572" y="172" class="cnt">' + (opts.left["Bể lọc"] ? "còn " + opts.left["Bể lọc"] + " thứ" : "đã lục sạch") + "</text>" : '<text x="572" y="172" class="note">bậc bể · hiện trường</text>') +
       '<text x="572" y="242" class="note">sân sau · mái hiên mưa</text>' +
       '<circle cx="460" cy="330" r="10" class="tree"/><circle cx="690" cy="70" r="9" class="tree"/><circle cx="685" cy="330" r="11" class="tree"/>' +
-      '<line x1="550" y1="365" x2="605" y2="365" class="gate"/><text x="577" y="357" class="note">lối ra sông</text></g>';
+      '<line x1="550" y1="365" x2="605" y2="365" class="gate"/><text x="577" y="357" class="note">cửa phụ (khóa)</text></g>';
     TK1.forEach((r) => (s += tkRoom(r, opts)));
     s += '<text x="40" y="26" class="flr">KHU XƯỞNG GỐM</text><text x="720" y="26" class="compass" text-anchor="end">Làng gốm Bát Tràng</text>';
     return s + "</svg>";

@@ -122,8 +122,12 @@ def register(cid):
     s = re.sub(r'window\.KBS_CASE_VER = "[^"]*";', 'window.KBS_CASE_VER = "%d";' % int(time.time()), s)
     open(p, "w", encoding="utf-8").write(s)
     # đổi số phiên bản để trình duyệt tải danh sách vụ mới, không dùng bản cũ trong bộ nhớ đệm
-    ip = os.path.join(ROOT, "index.html"); h = open(ip, encoding="utf-8").read()
-    open(ip, "w", encoding="utf-8").write(re.sub(r'cases/list\.js\?v=[^"]*', "cases/list.js?v=%d" % int(time.time()), h))
+    ver = str(int(time.time()))
+    for fname in ("index.html", "studio.html"):
+        ip = os.path.join(ROOT, fname)
+        if os.path.exists(ip):
+            h = open(ip, encoding="utf-8").read()
+            open(ip, "w", encoding="utf-8").write(re.sub(r'cases/list\.js\?v=[^"]*', "cases/list.js?v=" + ver, h))
     return ids
 
 
